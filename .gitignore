@@ -1,0 +1,24 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Generated datasets and benchmark outputs
+results/datasets/
+results/benchmarks/
+results/*.csv
+results/*.json
+results/*.jsonl
+
+# OS and editor
+.DS_Store
+.vscode/
+.idea/

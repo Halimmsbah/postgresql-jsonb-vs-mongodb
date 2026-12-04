@@ -1,0 +1,26 @@
+# M1 document generator configuration.
+# Sizes are in KiB (1 KiB = 1024 bytes) of compact UTF-8 JSON, excluding the document ID.
+
+[generator]
+seed = 42
+sizes_kb = [1, 4, 16]
+depths = [1, 3, 5]
+default_count = 200000
+size_tolerance = 0.02          # +/- 2 % of target size
+
+[fields]
+category_cardinality = 1000    # Q1 selectivity = 0.1 %
+region_cardinality = 20        # region selectivity = 5 %; category+region = 0.005 %
+score_max = 1000000            # score in [0, score_max)
+statuses = ["new", "active", "pending", "closed", "archived"]
+
+[text]
+vocabulary_size = 2000         # deterministic pseudo-words
+zipf_exponent = 1.0            # word frequency ~ 1 / rank^s
+corpus_bytes = 4194304         # 4 MiB shared text corpus used for padding
+
+[queries]
+q1_count = 100                 # number of Q1 (category) parameters
+q2_count = 100                 # number of Q2 (category, region) parameters
+q3_count = 100                 # number of Q3 (score range) parameters
+q3_selectivity = 0.001         # target fraction of documents per score range
