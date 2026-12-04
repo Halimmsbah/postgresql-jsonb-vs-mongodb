@@ -12,7 +12,7 @@ size_tolerance = 0.02          # +/- 2 % of target size
 category_cardinality = 1000    # Q1 selectivity = 0.1 %
 region_cardinality = 20        # region selectivity = 5 %; category+region = 0.005 %
 score_max = 1000000            # score in [0, score_max)
-statuses = ["new", "active", "pending", "closed", "archived"]
+statuses = ["queued", "active", "review", "closed", "frozen"]   # equal length: updates keep size constant
 
 [text]
 vocabulary_size = 2000         # deterministic pseudo-words

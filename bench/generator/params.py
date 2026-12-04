@@ -5,7 +5,8 @@ Q2: category = X AND region = Y       target 1 / (category_cardinality * region_
 Q3: score >= lo AND score < lo + w    target q3_selectivity
 
 Parameters are generated from the seed only, so every database and every
-repetition receives exactly the same query list.
+repetition receives exactly the same query list. Each list contains distinct
+values only (C1): a repeated parameter would hit a warm cache and bias latency.
 """
 from __future__ import annotations
 
@@ -30,26 +31,39 @@ def _idx(rng: random.Random, n: int) -> int:
     return min(int(rng.random() * n), n - 1)
 
 
+def _distinct(rng: random.Random, k: int, draw) -> list:
+    """Draw k distinct values in draw order (rejection sampling; k is small vs. the domain)."""
+    seen, out = set(), []
+    attempts = 0
+    while len(out) < k:
+        v = draw(rng)
+        attempts += 1
+        if attempts > 1000 * k + 10_000:
+            raise RuntimeError("could not draw enough distinct query parameters")
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    return out
+
+
 def make_params(cfg: GeneratorConfig) -> QueryParams:
     c, r = cfg.category_cardinality, cfg.region_cardinality
     rng = random.Random(cfg.seed * 31_337 + 7)
 
-    q1 = [category_label(_idx(rng, c)) for _ in range(cfg.q1_count)]
+    q1 = [category_label(i) for i in _distinct(rng, cfg.q1_count, lambda g: _idx(g, c))]
 
-    # Choose (category, region) pairs that exist for this dataset size:
+    # Only (category, region) pairs that exist for this dataset size:
     # region = (q + category) mod r with q in [0, count // c).
     m = max(cfg.count // c, 1)
-    q2 = []
-    for _ in range(cfg.q2_count):
-        cat = _idx(rng, c)
-        q = _idx(rng, m)
-        q2.append((category_label(cat), region_label((q + cat) % r)))
 
-    width = max(round(cfg.score_max * cfg.q3_selectivity), 1)
-    q3 = []
-    for _ in range(cfg.q3_count):
-        lo = _idx(rng, cfg.score_max - width + 1)
-        q3.append((lo, lo + width))
+    def pair(g):
+        cat = _idx(g, c)
+        return cat, (_idx(g, m) + cat) % r
+
+    q2 = [(category_label(a), region_label(b)) for a, b in _distinct(rng, cfg.q2_count, pair)]
+
+    width = cfg.q3_width
+    q3 = [(lo, lo + width) for lo in _distinct(rng, cfg.q3_count, lambda g: _idx(g, cfg.score_max - width + 1))]
 
     return QueryParams(
         q1=q1,

@@ -25,7 +25,8 @@ class GeneratorConfig:
     category_cardinality: int = 1000
     region_cardinality: int = 20
     score_max: int = 1_000_000
-    statuses: tuple[str, ...] = ("new", "active", "pending", "closed", "archived")
+    # All statuses must have the same length so that status updates never change document size (B1).
+    statuses: tuple[str, ...] = ("queued", "active", "review", "closed", "frozen")
     vocabulary_size: int = 2000
     zipf_exponent: float = 1.0
     corpus_bytes: int = 4 * 1024 * 1024
@@ -35,14 +36,52 @@ class GeneratorConfig:
     q3_selectivity: float = 0.001
 
     def __post_init__(self) -> None:
+        c, r = self.category_cardinality, self.region_cardinality
         if self.size_kb <= 0:
             raise ValueError("size_kb must be positive")
         if self.depth < 1:
             raise ValueError("depth must be >= 1")
-        if self.count < 1:
-            raise ValueError("count must be >= 1")
-        if self.category_cardinality < 1 or self.region_cardinality < 1:
+        if not 0 < self.size_tolerance < 1:
+            raise ValueError("size_tolerance must be in (0, 1)")
+        if c < 1 or r < 1:
             raise ValueError("cardinalities must be >= 1")
+        if c % r != 0:
+            raise ValueError("region_cardinality must divide category_cardinality (needed for exact region balance)")
+        # Minimum count (C9): every category value must occur at least once, otherwise some
+        # Q1 queries would return nothing and category selectivity would not match its target.
+        if self.count < c:
+            raise ValueError(f"count ({self.count}) must be >= category_cardinality ({c})")
+        if self.count > self.score_max:
+            raise ValueError(f"count ({self.count}) must be <= score_max ({self.score_max}) for score stratification")
+        # Update-size invariance (B1).
+        if not self.statuses:
+            raise ValueError("statuses must not be empty")
+        if len({len(s) for s in self.statuses}) != 1:
+            raise ValueError(f"all statuses must have the same length (B1): {self.statuses}")
+        if not all(s.isascii() for s in self.statuses):
+            raise ValueError("statuses must be ASCII")
+        if len(set(self.statuses)) != len(self.statuses):
+            raise ValueError("statuses must be distinct")
+        # Unique query parameters (C1) must be possible.
+        if self.q1_count > c:
+            raise ValueError(f"q1_count ({self.q1_count}) exceeds the number of categories ({c})")
+        if self.q2_count > self.available_pairs:
+            raise ValueError(f"q2_count ({self.q2_count}) exceeds the existing (category, region) pairs "
+                             f"({self.available_pairs})")
+        if not 0 < self.q3_selectivity < 1:
+            raise ValueError("q3_selectivity must be in (0, 1)")
+        if self.q3_count > self.score_max - self.q3_width + 1:
+            raise ValueError("q3_count exceeds the number of distinct score ranges")
+
+    @property
+    def available_pairs(self) -> int:
+        """Distinct (category, region) pairs present in the dataset."""
+        m = self.count // self.category_cardinality
+        return self.category_cardinality * min(m, self.region_cardinality)
+
+    @property
+    def q3_width(self) -> int:
+        return max(round(self.score_max * self.q3_selectivity), 1)
 
     @property
     def target_bytes(self) -> int:

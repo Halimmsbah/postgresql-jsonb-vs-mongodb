@@ -39,7 +39,8 @@ def _write_manifest(manifest: dict, out_dir: Path) -> Path:
 
 def _summary_line(m: dict) -> str:
     s, p = m["sizes_json_bytes"], m["performance"]
-    return (f"{m['dataset']}: {'PASS' if m['all_checks_pass'] else 'FAIL'} | json {s['min']}-{s['max']} B "
+    ready = "experiment-ready" if m["experiment_ready"] else "not experiment-ready"
+    return (f"{m['dataset']}: {'PASS' if m['all_checks_pass'] else 'FAIL'} ({ready}) | json {s['min']}-{s['max']} B "
             f"(target {s['target']}) | bson mean {m['sizes_bson_bytes']['mean']:.0f} B | "
             f"gen {p['generation_only']['docs_per_s']:.0f} docs/s | peak RSS {p['peak_rss_mb']} MB | "
             f"sha256 {m['dataset_sha256'][:12]}")
@@ -82,7 +83,7 @@ def cmd_matrix(args) -> int:
             sel = m["selectivity"]
             rows.append({
                 "dataset": m["dataset"], "size_kb": size, "depth": depth, "count": cfg.count,
-                "all_checks_pass": m["all_checks_pass"],
+                "all_checks_pass": m["all_checks_pass"], "experiment_ready": m["experiment_ready"],
                 "json_min": m["sizes_json_bytes"]["min"], "json_max": m["sizes_json_bytes"]["max"],
                 "json_mean": round(m["sizes_json_bytes"]["mean"], 1),
                 "bson_mean": round(m["sizes_bson_bytes"]["mean"], 1),

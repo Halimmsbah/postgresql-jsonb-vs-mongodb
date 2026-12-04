@@ -26,6 +26,7 @@ from functools import lru_cache
 from typing import Iterator
 
 from .config import GeneratorConfig
+from .domains import random_counter
 from .vocab import ZipfSampler, corpus
 
 QUERY_FIELDS = ("category", "region", "score")
@@ -143,7 +144,7 @@ def _skeleton(i: int, cfg: GeneratorConfig, rng: random.Random) -> tuple[dict, l
             lvl["region"] = region_label(reg)
             lvl["score"] = score
             lvl["status"] = cfg.statuses[min(int(rng.random() * len(cfg.statuses)), len(cfg.statuses) - 1)]
-            lvl["counter"] = 0
+            lvl["counter"] = random_counter(rng)  # fixed-width domain, see domains.py
         lvl["text"] = ""
         levels.append(lvl)
     for k in range(len(levels) - 1):
