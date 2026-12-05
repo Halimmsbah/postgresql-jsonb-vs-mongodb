@@ -1,6 +1,6 @@
 # M2 – Design: Database Loading, Equivalence and Storage Inspection
 
-Status: implemented (bench/db v0.1.2). **M2 measures no time.** No secondary indexes are created.
+Status: implemented (bench/db v0.1.3). **M2 measures no time.** No secondary indexes are created.
 
 ## Module layout
 
@@ -67,7 +67,10 @@ Ascending ID order in both systems.
 
 * PostgreSQL: `COPY "t" (id, doc) FROM STDIN` per batch (text format, canonical compact JSON from
   `bench.generator.dumps`), one transaction per batch.
-* MongoDB: `insert_many(docs, ordered=True)` per batch, server-default write concern.
+* MongoDB: `insert_many(docs, ordered=True)` per batch, server-default write concern. Since v0.1.3,
+  `MongoStore(..., write_concern=WriteConcern(...))` applies an explicit write concern to the document and
+  metadata collections; the loader then records it (`write_concern`, and the `method` text names it). This is
+  used only by M3 E1 (`{w: 1, j: true}`); without it, behaviour and metadata are exactly those of v0.1.2.
 * A short write, duplicate key or driver error stops the load; metadata status becomes `failed` with
   the error; nothing is skipped. The load method and batch size are recorded in metadata.
 
@@ -75,7 +78,11 @@ Ascending ID order in both systems.
 
 * `load` refuses if the target holds any document **or** metadata (including a failed load).
 * `--reset` drops only the named target (and its metadata row), and only if the name is
-  `benchmark_documents` or starts with `m2test_`. Databases, volumes and other objects are never touched.
+  `benchmark_documents` or starts with `m2test_` or (v0.1.3) `e1test_` (M3 E1 targets). Databases, volumes
+  and other objects are never touched.
+* Protected names (v0.1.3): `m2test_d3_plan` is retained M2 validation evidence and can never be reset
+  or dropped, although its prefix would allow it (`PROTECTED_NAMES` in `bench/db/base.py`). The refusal
+  happens before any driver call.
 * Names must match `[a-z_][a-z0-9_]{0,62}`; `benchmark_metadata` cannot be a target.
 * Size guard: datasets above 1 GiB of logical JSON need `--allow-large` (blocks 200,000 × 16 KB,
   allows the 20,000-document pilot at every size).

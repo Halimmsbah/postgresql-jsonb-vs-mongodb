@@ -20,10 +20,10 @@ from bench.generator.config import GeneratorConfig
 from bench.generator.updates import update_fields_valid
 from bench.generator.validate import deep_fields_only_at_deepest, max_depth
 
+from . import __version__ as M2_VERSION  # single source: reports carry the package version
 from .loader import dataset_meta
 from .queries import build_specs, digest_ids, expected_ids
 
-M2_VERSION = "0.1.2"
 MAX_LISTED = 20
 UPDATE_FIELDS = ("status", "counter")
 

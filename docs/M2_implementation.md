@@ -1,6 +1,6 @@
 # M2 – Implementation Report and Test Report
 
-Package: `bench/db` v0.1.2 on top of M1 generator v0.2.0 (unchanged). Design: `docs/M2_design.md`.
+Package: `bench/db` v0.1.3 on top of M1 generator v0.2.0 (unchanged). Design: `docs/M2_design.md`.
 
 **Status:** implemented. Two kinds of test evidence exist and are kept separate:
 
@@ -67,6 +67,8 @@ All skip entries and reasons:
 | `setUpClass (test_db_integration.MongoIntegration)` | class (9 tests) | not enabled | runs with `BENCH_DB_TESTS=mongo` |
 
 Expected local result without `BENCH_DB_TESTS` (v0.1.2): `Ran 154 … OK (skipped=2)` (only the two class-level skips).
+From v0.1.3 the suite also contains the E1 package's tests and `tests/test_db_v013.py`; the local figures are
+recorded in the v0.1.3 entry of the change log.
 
 ### Integration skip/fail policy (v0.1.1)
 
@@ -164,6 +166,38 @@ because unindexed queries scan and detoast every document), `--no-boundaries`, `
    the resource policy (not set yet).
 
 ## Change log
+
+### v0.1.3 (M3 E1 support; approval E.2, 2026-12-05)
+
+The code changes arrived with the E1 package R2b (imported verbatim, commit "M3 E1: import implementation
+package R2b verbatim"); this version records them and adds regression tests.
+
+* `bench/db/base.py`: `E1_TEST_PREFIX = "e1test_"` — `e1test_*` targets are resettable;
+  `PROTECTED_NAMES = frozenset({"m2test_d3_plan"})` — never resettable; new refusal message.
+* `bench/db/mongo.py`: optional `MongoStore(..., write_concern=None)`; when given, applied to the document
+  and metadata collections with `with_options` and exposed as `write_concern_document`. `None` keeps v0.1.2.
+* `bench/db/loader.py`: if the store exposes a non-`None` `write_concern_document`, the metadata gains
+  `write_concern` and `method` names the explicit concern. Otherwise the metadata is exactly v0.1.2's
+  (16 keys, same `method` text).
+* `bench/db/__init__.py`: `__version__ = "0.1.3"`. `bench/db/equivalence.py` now takes `M2_VERSION` from
+  the package version instead of a separate literal, so reports cannot carry a stale version.
+* Backward compatibility: reports keep the same structure; `compare_reports` does not depend on
+  `m2_version`, so a v0.1.2 report and a v0.1.3 report of the same data compare as equivalent (tested).
+  Existing reports in `results/m2/` and the `m2test_d3_plan` data are unchanged.
+* `tests/test_db_v013.py` (new; existing test files unchanged):
+  1. `m2test_d3_plan` is a valid name but never resettable; the error names it.
+  2. `e1test_` prefix boundary (`e1test_x` yes; `e1test`, `e1testx`, `xe1test_a` no); `e1test_` alone passes
+     the M2 rule but is rejected by E1's own target check.
+  3. `drop_target` / `prepare(reset=True)` on `m2test_d3_plan` make **no driver call** (PostgreSQL and
+     MongoDB mocks), and `load_dataset(..., reset=True)` refuses before any write.
+  4. Without a write concern: `write_concern_document is None`, no `with_options`, metadata = the 16 v0.1.2
+     keys with the v0.1.2 `method`; reports stamped 0.1.2 and 0.1.3 compare as equivalent.
+  5. With `WriteConcern(w=1, j=True)` (real pymongo; skipped if not installed): applied to both
+     collections and recorded as `{"w": 1, "j": true}`.
+  6. The loader records `write_concern` only when present, and persists it.
+  7. The existing M2 test suite runs unchanged.
+  Mutation checks: removing the protected name fails tests 1 and 3; always adding write-concern metadata
+  fails tests 4 and 6.
 
 ### v0.1.1 (review corrections)
 
