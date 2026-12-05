@@ -11,7 +11,7 @@ The same N_w and W are then used for both engines and all configurations of that
 workload. Calibration numbers are not experimental results. Measured runs refuse to
 start until config/e1_calibration.json is explicitly approved.
 
-Warm-up mode (Q9, unresolved): every calibration entry records the --warmup-mode it was run
+Warm-up mode (Q9; resolved as reload on 2026-12-06): every calibration entry records the --warmup-mode it was run
 with. Approval requires an approved Q9 resolution (bench.e1.q9) and every workload calibrated
 in the resolved mode; the approval records that mode. approved_counts() refuses a run whose
 mode differs. Calibration approval alone therefore never authorizes a measured run.

@@ -1,0 +1,9 @@
+{
+  "approved_at": "2026-12-06T00:49:27+0200",
+  "approved_by": "Abdelhalim Msbah",
+  "decision_record": "docs/decisions/M3_E1_Q9_resolution.md",
+  "decision_record_sha256": "88f3df5a4f4c68dbd9cabc7c43d242ba9426673a4035f75e62a1a82242540d3b",
+  "mode": "reload",
+  "question": "Q9 warm-up state handling",
+  "sha256": "5581cee49a1da71b01b94d904b1dac4345091e962e4cfdf8dc7045cdd3194e96"
+}

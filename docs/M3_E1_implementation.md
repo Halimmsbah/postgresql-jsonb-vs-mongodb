@@ -8,8 +8,9 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
 |---|---|
 | Integration with PostgreSQL 19 / MongoDB 8.0 | Not run yet |
 | Docker checks on DBResearch | Not run yet |
+| Q9 (warm-up state handling) | Resolved as `reload` (2026-12-06); registered and verified by `show-q9` |
 | Calibration | Not run, not approved |
-| Measured runs | None |
+| Measured runs | None (blocked until a calibration is approved in `reload` mode) |
 
 ## Files
 
@@ -27,7 +28,8 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
 | `results.py` | Immutable raw folders (`.partial` → rename, read-only files, deterministic gzip, `SHA256SUMS`) |
 | `environment.py` | Docker identity checks; compose `start`/`stop` allowlist; Docker Desktop check via `tasklist.exe` or attestation; readiness; memory; environment record |
 | `monitor.py` | 1 Hz resource sampler in a spawned process; validity rules |
-| `orchestrate.py` | 10-step run protocol, warm-up modes `restore`/`reload`, both-engine cells |
+| `orchestrate.py` | 10-step run protocol (Q9 = `reload`: reload → validate → stabilize → workload-matched warm-up → measured phase on the same session → final-state verification); `restore` kept but refused for measured runs; both-engine cells |
+| `q9.py` | Q9 resolution file, its approval command and the measured-run gate |
 | `cli.py`, `__main__.py` | `python -m bench.e1 …` |
 
 ### New: tests and other files
@@ -41,6 +43,9 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
   * `test_e1_environment.py` (15)
   * `test_e1_verify_script.py` (4, general-verification control flow; H3)
   * `test_e1_verify_results.py` (17)
+  * `test_e1_q9_gate.py` (Q9 execution gate; H2)
+  * `test_e1_reload_protocol.py` (10, reload operation order, warm-up state, final-state replay
+    and recording)
   * `test_e1_integration.py`: 3 per engine, opt-in through `BENCH_E1_TESTS`; no workload, no warm-up mode (H3)
 * **Docs:**
   * `docs/M3_E1_design.md`
@@ -99,7 +104,8 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
 * **Q9: unchanged and unresolved.** Both modes remain available and neither is primary or
   preferred (decision record, 2026-12-05; the R2b text called `restore` the approved primary).
   No final recommendation is made until the control has run on PostgreSQL 19.0 and
-  MongoDB 8.0 and its results have been reviewed (design §8).
+  MongoDB 8.0 and its results have been reviewed (design §8). *(Superseded on 2026-12-06: Q9 was resolved as
+  `reload` without the control; see "Run protocol under the Q9 resolution".)*
 
 ## Tests run in Claude's workspace
 
@@ -207,7 +213,7 @@ ran a fixed workload-A pilot in `restore` mode. That combined script was replace
 | 2 | M2 integration tests | `BENCH_DB_TESTS=<engine> python -m unittest tests.test_db_integration -v` | the selected engine must already run; not managed | `m2test_<random>` objects, dropped at the end | none |
 | 3 | E1 integration tests | `BENCH_E1_TESTS=<engine> python -m unittest tests.test_e1_integration -v` | identity, Docker Desktop and "exactly this engine runs" checked first; not managed | `e1test_s1kb_d1` reloaded and validated; protected objects read only | none |
 | 4a | E1 functional validation | `python -m bench.e1 validate-pilot --engine <engine> --size-kb 1 --depth 1 --count 1000 --workload <W> --n 200 --warmup-mode <MODE> --no-manage-containers` | not managed with `--no-manage-containers` | `e1test_s1kb_d1` | `<W>` and `<MODE>` named explicitly by the operator; nothing is chosen by the code |
-| 4b | Measured experiments | `python -m bench.e1 run` / `run-cell` | per spec v1.3 §4 | `e1test_*` | blocked while Q9 is unresolved; approved Q9 mode and approved calibration in that mode |
+| 4b | Measured experiments | `python -m bench.e1 run` / `run-cell` | per spec v1.3 §4 | `e1test_*` | `--warmup-mode reload` only (Q9 resolution) and a calibration approved in `reload` mode; blocked until then |
 
 **1. General verification** (`scripts/e1_local_verify.sh`). It runs:
 
@@ -236,8 +242,9 @@ run, and no workload or warm-up mode.
 
 * This is a validation pilot, not a result (`results/e1/validation/`). It is the only procedure
   that executes a workload outside measured experiments.
-* The operator names the workload and the warm-up mode explicitly on every invocation. No
-  combination is implied or preferred, because Q9 is unresolved.
+* The operator names the workload and the warm-up mode explicitly on every invocation; the code
+  implies no default. Q9 is resolved as `reload`, so a validation of the measured protocol uses
+  `--warmup-mode reload`. `restore` remains accepted here because a pilot is not a result.
 
 **Writes by procedures 2–4a.** None of them deletes or recreates volumes or touches Docker Desktop.
 
@@ -268,20 +275,45 @@ run, and no workload or warm-up mode.
 ## Next phase (after the approved verification procedures pass)
 
 ```bash
-# <MODE> = restore or reload: Q9 is unresolved and neither is preferred; no mode is implied here.
+# Q9 is resolved as reload (docs/decisions/M3_E1_Q9_resolution.md). Each step needs its own approval.
+python -m bench.e1 show-q9                            # read-only: resolved, mode reload
 python -m bench.e1 plan --plan-seed <seed>            # once; record the seed
-python -m bench.e1 calibrate --workload C --provisional-n 20000 --warmup-mode <MODE>
-python -m bench.e1 calibrate --workload B --provisional-n 20000 --warmup-mode <MODE>
-python -m bench.e1 calibrate --workload A --provisional-n 20000 --warmup-mode <MODE>
+python -m bench.e1 calibrate --workload C --provisional-n 20000 --warmup-mode reload
+python -m bench.e1 calibrate --workload B --provisional-n 20000 --warmup-mode reload
+python -m bench.e1 calibrate --workload A --provisional-n 20000 --warmup-mode reload
 python -m bench.e1 show-calibration                   # review; flag short runs
-python -m bench.e1 show-q9                            # read-only: resolved? which mode?
-python -m bench.e1 approve-calibration --by "<name>"  # refused until Q9 is resolved, and only for that mode
+python -m bench.e1 approve-calibration --by "<name>"  # accepted only if every workload was calibrated in reload mode
 ```
 
-Q9 is unresolved: neither `restore` nor `reload` is primary, preferred or a default, and every
-command needs `--warmup-mode`. Measured runs are blocked in code until a Q9 resolution has been
-approved and recorded (see "Q9 execution gate" below). Any Q9 control (design §8.5) and its
-decision rule need their own approval before they are run.
+`--warmup-mode` is still required on every command; nothing defaults to `reload`. Measured runs
+need the Q9 resolution and a calibration approved in `reload` mode (see "Q9 execution gate"
+below). The 36-run Q9 control (design §8.5) is not to be run (resolution requirement 7).
+
+## Run protocol under the Q9 resolution (`reload`, 2026-12-06)
+
+`orchestrate.execute_run`, for both engines and all workloads including C:
+
+1. **Reload.** Reset and reload `e1test_s{size}kb_d{depth}` with the M2 loader (once per run).
+2. **Validate.** Metadata, id set, full logical content equal to the generator output.
+3. **Stabilize.** One session is opened. PostgreSQL `VACUUM (ANALYZE)` + `CHECKPOINT`; MongoDB
+   `fsync`. Diagnostics point 1 (`diagnostics_after_load`). The resource monitor starts.
+4. **Full workload-matched warm-up.** W operations of the warm-up schedule (own BLAKE2b phase salt
+   `"warmup"`; same mix as the measured phase: A 50/50, B 95/5, C 100/0) on that session.
+   Excluded from statistics. Recorded: `warmup_checks` (operations, reads, update match checks)
+   and diagnostics point 2 (`diagnostics_after_warmup`).
+5. **No reset.** No reload, `VACUUM`, `CHECKPOINT`, `fsync` or reconnect. `warmup_state` records
+   `reset_before_warmup: true`, `reset_between_warmup_and_measurement: false`,
+   `same_session: true`, the expected number of documents the warm-up touched and the SHA-256 of
+   their expected state (`verify.state_digest`). `diagnostics_before` is the point-2 snapshot.
+6. **Measured phase** on the same session: N operations of the measured schedule. Then
+   diagnostics point 4 and `physical_summary`, which records autovacuum (PostgreSQL) and
+   checkpoints (MongoDB) separately for the warm-up and the measured windows.
+7. **Final-state verification.** The logical state must equal a replay of the warm-up **and**
+   measured schedules on the generator (`final_state.replayed_phases = ["warmup", "measure"]`),
+   plus the other post-run checks (errors, update matches, sampled reads, no open transaction).
+
+Tests: `tests/test_e1_reload_protocol.py` (operation order with fakes, deterministic warm-up
+state, final-state replay, recording). No database is used.
 
 ## Q9 execution gate (H2, 2026-12-06)
 
@@ -295,7 +327,9 @@ mode-dependent case is tested for both modes.
   * The check happens in `execute_run` before any environment, Docker or database action and
     before any result folder is created.
   * The CLI checks it again before calling `execute_run`.
-  * No resolution file exists, so `show-q9` reports `"resolved": false, "measured_runs": "blocked"`.
+  * Q9 was resolved as `reload` on 2026-12-06 and recorded with the command below.
+    `show-q9` reports the resolution as verified and measured runs as allowed only with
+    `--warmup-mode reload`; they remain blocked until a calibration is approved in that mode.
 * **Recording a resolution.**
   * The resolution file is written only by
     `approve-q9-resolution --mode <MODE> --by <name> --decision-record docs/decisions/<file>`.
@@ -315,8 +349,9 @@ mode-dependent case is tested for both modes.
   * `--warmup-mode` is required on `validate-pilot`, `calibrate`, `run` and `run-cell`.
   * `execute_run` has no default and rejects missing or unknown values.
   * `record_calibration` needs an explicit mode.
-* **Both modes stay available.** Validation pilots and calibration runs work in both modes while
-  Q9 is unresolved, because they are not experimental results.
+* **`restore` stays in code.** Validation pilots and calibration runs still accept it, because
+  they are not experimental results. A calibration in `restore` mode cannot be approved, and a
+  measured run in `restore` mode is refused.
 
 ## D6 archive command (added after the R2b import, 2026-12-05)
 

@@ -13,8 +13,9 @@
   status               list result folders, their status and checksum state
   archive              D6: copy complete result folders, with checksum verification, to another filesystem
 
-Measured runs (run, run-cell) are blocked while Q9 is unresolved. They need an approved Q9
-resolution, --warmup-mode equal to the resolved mode, and a calibration approved in that mode;
+Measured runs (run, run-cell) are blocked unless Q9 is resolved (resolved 2026-12-06: reload,
+docs/decisions/M3_E1_Q9_resolution.md). They need an approved Q9 resolution, --warmup-mode
+equal to the resolved mode, and a calibration approved in that mode;
 N_w and W come only from that file and cannot be given on the command line. Calibration approval
 alone never authorizes a measured run. --warmup-mode is required on every database command and
 has no default. Container management (compose stop/start of the two DBResearch
@@ -58,7 +59,8 @@ def _common(p, dataset=True):
     p.add_argument("--seed", type=int, default=None, help="dataset/schedule seed (default: config/generator.toml)")
     p.add_argument("--warmup-mode", choices=list(q9.WARMUP_MODES), required=True,
                    help="warm-up state handling, required, no default: restore | reload. "
-                        "Q9 is unresolved; neither mode is preferred (docs/decisions/M3_E1_decisions_Q1-Q10.md)")
+                        "Measured runs accept only the approved Q9 resolution (show-q9; "
+                        "docs/decisions/M3_E1_Q9_resolution.md)")
     p.add_argument("--no-manage-containers", action="store_true",
                    help="do not start/stop containers; only verify that exactly the selected engine runs")
     p.add_argument("--attest-docker-desktop-closed", action="store_true",

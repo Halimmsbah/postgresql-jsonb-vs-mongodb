@@ -10,16 +10,23 @@ Protocol of execute_run():
  3. Validation: load metadata, id set, full logical content == generator (M2 checks).
  4. Stabilization: PostgreSQL VACUUM (ANALYZE) + CHECKPOINT; MongoDB fsync.
  5. Monitor (1 Hz, separate process) starts.
- 6. Warm-up: W operations of the separate warm-up schedule.
- 7. Warm-up state handling (Q9, unresolved; the mode is always given explicitly and neither
-    mode is preferred or assumed equivalent to the other in any workload):
-      restore: untimed set_status/set_counter back to the generator values for the
-               fields warm-up changed, then full content == generator check.
-      reload:  reset + reload + validation + stabilization after warm-up.
-    Physical-state diagnostics are recorded before and after the measured phase.
+ 6. Warm-up: W operations of the separate warm-up schedule (own BLAKE2b phase salt, same
+    workload mix and read/update ratio as the measured schedule), on the measured session.
+ 7. Warm-up state handling. The mode is always given explicitly. Q9 is resolved as reload
+    (docs/decisions/M3_E1_Q9_resolution.md); measured runs accept only the resolved mode.
+      reload:  the reset is steps 2-4 above (reload, validation, stabilization) BEFORE the
+               warm-up. After the warm-up nothing is reset: no reload, VACUUM, CHECKPOINT,
+               fsync or reconnect. The measured phase starts immediately on the same session,
+               from the deterministic post-warm-up state (generator + warm-up updates).
+      restore: (not used for measured runs) untimed set_status/set_counter back to the
+               generator values for the fields warm-up changed, then full content check.
+    Physical-state diagnostics are recorded after load, after warm-up (= start of the measured
+    phase in reload mode: one snapshot, no extra work between the phases) and after the
+    measured phase.
  8. Measured phase: N operations of the measured schedule.
- 9. Monitor stops. Post-run checks: zero errors, every update matched exactly one document,
-    sampled reads, final logical state == replay of the measured schedule, no open transaction.
+ 9. Monitor stops. Post-run checks (untimed): zero errors, every update matched exactly one
+    document, sampled reads, final logical state == replay of the warm-up AND measured
+    schedules (reload) or of the measured schedule (restore), no open transaction.
 10. Validity (swap, memory, client CPU), duration flag (< 30 s), statistics, raw folder.
 Status: accepted | flagged (warnings only) | rejected (failed check) | aborted (stopped before
 the measured phase ended). Rejected and aborted runs are written, never discarded.
@@ -50,7 +57,7 @@ from .schedule import Op, Schedule, check_count
 from .sessions import MongoE1Session, PgE1Session
 from .stats import phase_statistics
 from .targets import check_e1_target, e1_target
-from .verify import check_final_state, check_sampled_reads, check_updates, replay, restore_plan
+from .verify import check_final_state, check_sampled_reads, check_updates, replay, restore_plan, state_digest
 
 LOAD_BATCH = 1000
 
@@ -118,15 +125,27 @@ def _get(d, *keys):
     return d
 
 
-def physical_summary(engine: str, record: dict, window) -> dict:
-    """Compact physical-state trajectory for the Q9 restore-vs-reload comparison (no timing).
-    Points: after load+stabilize, after warm-up, at the start of the measured phase (after
-    restore/reload), after the measured phase. PostgreSQL: dead tuples, HOT updates, sizes
-    (TOAST separately) and whether autovacuum overlapped the measured window. MongoDB:
-    WiredTiger checkpoints, history-store and cache figures, collection storage sizes.
+def _pg_autovacuum(b, a, window) -> dict:
+    """Autovacuum activity between two pg_stat snapshots b and a around an epoch window."""
+    av_b, av_a = _get(b, "table_stats", "autovacuum_count"), _get(a, "table_stats", "autovacuum_count")
+    last = _get(a, "table_stats", "last_autovacuum_epoch")
+    in_window = bool(window and last is not None and window[0] <= last <= window[1])
+    running = [x for x in (_get(b, "vacuum_in_progress"), _get(a, "vacuum_in_progress")) if isinstance(x, list)]
+    delta = (av_a - av_b) if isinstance(av_a, int) and isinstance(av_b, int) else None
+    return {"count_delta": delta, "last_autovacuum_in_window": in_window, "running_at_start_or_end": any(running),
+            "overlapped": bool((delta or 0) > 0 or in_window or any(running))}
+
+
+def physical_summary(engine: str, record: dict, window, warmup_window=None) -> dict:
+    """Compact physical-state trajectory (no timing). Points: after load+stabilize, after
+    warm-up, at the start of the measured phase, after the measured phase. PostgreSQL: dead
+    tuples, HOT updates, sizes (TOAST separately) and autovacuum activity during the warm-up
+    and during the measured phase. MongoDB: WiredTiger checkpoints (during warm-up and
+    measurement), history-store and cache figures, collection storage sizes.
     Counters are diagnostics, not performance results."""
     pts = {p.replace("diagnostics_", ""): record.get(p) for p in DIAGNOSTIC_POINTS}
-    out = {"engine": engine, "measured_window_epoch": list(window) if window else None, "points": {}}
+    out = {"engine": engine, "measured_window_epoch": list(window) if window else None,
+           "warmup_window_epoch": list(warmup_window) if warmup_window else None, "points": {}}
     if engine == "postgres":
         for name, d in pts.items():
             out["points"][name] = {
@@ -141,17 +160,17 @@ def physical_summary(engine: str, record: dict, window) -> dict:
                 "indexes_bytes": _get(d, "sizes", "indexes_bytes"),
                 "vacuum_in_progress": _get(d, "vacuum_in_progress"),
             }
-        b, a = pts.get("before"), pts.get("after")
-        av_b, av_a = _get(b, "table_stats", "autovacuum_count"), _get(a, "table_stats", "autovacuum_count")
-        last = _get(a, "table_stats", "last_autovacuum_epoch")
-        in_window = bool(window and last is not None and window[0] <= last <= window[1])
-        running = [x for x in (_get(b, "vacuum_in_progress"), _get(a, "vacuum_in_progress")) if isinstance(x, list)]
-        delta = (av_a - av_b) if isinstance(av_a, int) and isinstance(av_b, int) else None
+        m = _pg_autovacuum(pts.get("before"), pts.get("after"), window)
+        w = _pg_autovacuum(pts.get("after_load"), pts.get("after_warmup"), warmup_window)
         out["autovacuum"] = {
-            "count_delta_during_measurement": delta,
-            "last_autovacuum_in_measured_window": in_window,
-            "running_at_start_or_end": any(running),
-            "overlapped_measurement": bool((delta or 0) > 0 or in_window or any(running)),
+            "count_delta_during_measurement": m["count_delta"],
+            "last_autovacuum_in_measured_window": m["last_autovacuum_in_window"],
+            "running_at_start_or_end": m["running_at_start_or_end"],
+            "overlapped_measurement": m["overlapped"],
+            "count_delta_during_warmup": w["count_delta"],
+            "last_autovacuum_in_warmup_window": w["last_autovacuum_in_window"],
+            "running_at_warmup_start_or_end": w["running_at_start_or_end"],
+            "overlapped_warmup": w["overlapped"],
             "note": "pg_stat counters may lag ~1 s; an autovacuum that started and ended between two "
                     "snapshots is seen through the count delta",
         }
@@ -168,9 +187,11 @@ def physical_summary(engine: str, record: dict, window) -> dict:
                 "cache_dirty_bytes": cache.get("tracked dirty bytes in the cache"),
                 "history_store": {k: v for k, v in cache.items() if "history store" in k},
             }
-        cb = _get(pts.get("before"), "wiredtiger_checkpoints")
-        ca = _get(pts.get("after"), "wiredtiger_checkpoints")
-        out["checkpoints_during_measurement"] = (ca - cb) if isinstance(ca, int) and isinstance(cb, int) else None
+        def delta(x, y):
+            cx, cy = _get(pts.get(x), "wiredtiger_checkpoints"), _get(pts.get(y), "wiredtiger_checkpoints")
+            return (cy - cx) if isinstance(cx, int) and isinstance(cy, int) else None
+        out["checkpoints_during_measurement"] = delta("before", "after")
+        out["checkpoints_during_warmup"] = delta("after_load", "after_warmup")
     return out
 
 
@@ -241,19 +262,28 @@ def execute_run(*, engine: str, cfg: GeneratorConfig, workload: str, rep: int, n
         phases.append((warm, warm_ops))
         if warm.error:
             raise RuntimeError(f"warm-up error: {warm.error}")
-        record["warmup_checks"] = {"updates": check_updates(warm)}
+        warm_updates = sum(1 for op in warm_ops if op.kind == "update")
+        record["warmup_checks"] = {"operations": len(warm_ops), "reads": len(warm_ops) - warm_updates,
+                                   "updates": check_updates(warm)}
         record["diagnostics_after_warmup"] = session.diagnostics()
-        if workload != "C" or warmup_mode == "reload":
-            if warmup_mode == "restore":
+        if warmup_mode == "reload":
+            # Q9 = reload: the reset happened before the warm-up (steps 2-4). Nothing is reset
+            # here; the measured phase follows on the same session from the deterministic
+            # post-warm-up state. One diagnostics snapshot serves as both points.
+            expected = replay(cfg, [warm_ops])
+            record["warmup_state"] = {
+                "mode": "reload", "reset_before_warmup": True, "reset_between_warmup_and_measurement": False,
+                "same_session": True, "expected_touched_documents": len(expected),
+                "expected_state_sha256": state_digest(expected),
+                "note": "reload, validation and stabilization before the warm-up; no reload, VACUUM, "
+                        "CHECKPOINT, fsync or reconnect between warm-up and measurement"}
+            record["diagnostics_before"] = record["diagnostics_after_warmup"]
+        else:
+            if workload != "C":
                 record["warmup_state"] = restore_after_warmup(session, store, cfg, warm_ops)
             else:
-                session.close()
-                record["warmup_state"] = {"mode": "reload", **reload_and_validate(store, cfg)}
-                session = open_session(engine, target)
-                record["stabilization"].append(session.stabilize())
-        else:
-            record["warmup_state"] = {"mode": warmup_mode, "note": "read-only warm-up; no state change"}
-        record["diagnostics_before"] = session.diagnostics()
+                record["warmup_state"] = {"mode": warmup_mode, "note": "read-only warm-up; no state change"}
+            record["diagnostics_before"] = session.diagnostics()
         step("warm-up done")
 
         meas = run_phase(session, meas_ops, cfg, "measure")
@@ -264,13 +294,18 @@ def execute_run(*, engine: str, cfg: GeneratorConfig, workload: str, rep: int, n
         monitor = None
         step("measured phase done", error=meas.error)
         record["diagnostics_after"] = session.diagnostics()
-        record["physical_summary"] = physical_summary(engine, record, measured_window)
+        record["physical_summary"] = physical_summary(engine, record, measured_window,
+                                                      (warm.epoch_start, warm.epoch_end))
 
         checks = {"phase_error": meas.error,
                   "updates": check_updates(meas),
                   "sampled_reads": check_sampled_reads(meas, meas_ops, cfg, engine),
                   "transaction_idle": session.transaction_idle()}
-        checks["final_state"] = check_final_state(store, cfg, replay(cfg, [meas_ops]))
+        # expected final state: the warm-up updates persist in reload mode (no reset after the
+        # warm-up); in restore mode the warm-up was undone before the measured phase
+        replayed = [warm_ops, meas_ops] if warmup_mode == "reload" else [meas_ops]
+        checks["final_state"] = check_final_state(store, cfg, replay(cfg, replayed))
+        checks["final_state"]["replayed_phases"] = ["warmup", "measure"] if warmup_mode == "reload" else ["measure"]
         record["post_checks"] = checks
         record["validity"] = evaluate(rows, *measured_window)
         record["statistics"] = phase_statistics(meas, meas_ops)

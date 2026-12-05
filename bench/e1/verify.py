@@ -78,6 +78,15 @@ def replay(cfg, op_lists, state: dict | None = None) -> dict:
     return state
 
 
+def state_digest(state: dict) -> str:
+    """SHA-256 of an expected (status, counter) state, independent of insertion order."""
+    h = hashlib.sha256()
+    for doc_id in sorted(state):
+        status, counter = state[doc_id]
+        h.update(f"{doc_id}\t{status}\t{counter}\n".encode())
+    return h.hexdigest()
+
+
 def restore_plan(cfg, warm_state: dict) -> list[tuple[int, str, object]]:
     """Minimal set of (id, op, original value) updates returning touched documents to the generator state."""
     ps, pc = field_path(cfg.depth, "status"), field_path(cfg.depth, "counter")

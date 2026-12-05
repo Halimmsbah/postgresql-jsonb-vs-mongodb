@@ -81,7 +81,8 @@ evidence and must not be reset or dropped.
 ## M3 - Benchmark runner
 
 Specification: `docs/M3_spec_v1.3.md`. E1 decisions: `docs/decisions/M3_E1_decisions_Q1-Q10.md`.
-Q9 (warm-up state handling) is unresolved; no calibration or measured run has been approved.
+Q9 (warm-up state handling) is resolved as `reload` (`docs/decisions/M3_E1_Q9_resolution.md`);
+no calibration or measured run has been approved.
 
 ## Reproducibility
 

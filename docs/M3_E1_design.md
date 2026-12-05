@@ -37,8 +37,8 @@ writes it once to `results/e1/plans/` and never overwrites it.
 `i`). Every random draw comes from `random.Random` seeded by a BLAKE2b digest of these values.
 Python's `hash()` is never used, and a test checks that the digest is the same under three
 `PYTHONHASHSEED` values. The schedule has no engine parameter, so both engines, all three
-repetitions and the `restore`/`reload` modes run byte-identical operation lists. Each run records
-the list's SHA-256.
+repetitions and both warm-up modes run byte-identical operation lists. Each run records the
+SHA-256 of the warm-up list and of the measured list.
 
 * **Blocks.** Each block of 20 has exactly the workload ratio. Update positions inside a block
   come from a seeded shuffle.
@@ -84,23 +84,35 @@ Calibration runs are written under `results/e1/calibration/` and are not experim
    * Errors propagate and abort the run. They are never ignored.
    * Physical diagnostics point 1 (`diagnostics_after_load`, §8.4).
 5. **Monitoring.** A 1 Hz resource monitor starts in a separate *spawned* process (§6).
-6. **Warm-up.** W operations from the warm-up stream, then diagnostics point 2
-   (`diagnostics_after_warmup`).
-7. **Warm-up state handling.** `--warmup-mode` must be given; there is no default (§5):
-   * `restore`: untimed `set_status`/`set_counter` writes put the original generator values back
-     in every field the warm-up changed. Full content must then equal the generator output.
-   * `reload`: reset, reload, validate and stabilize again.
-   * Q9 is unresolved: neither mode is primary or preferred, and the modes are not treated as
-     equivalent in any workload (spec v1.3 §4 step 7; decision record Q9).
-   * Then diagnostics point 3 (`diagnostics_before`).
-8. **Measured phase.** N operations from the measured stream, then diagnostics point 4
-   (`diagnostics_after`) and the `physical_summary` (§8.4).
+6. **Warm-up.** W operations from the warm-up stream: its own BLAKE2b phase salt
+   (`"warmup"`), the same workload mix and read/update ratio as the measured stream (A 50/50,
+   B 95/5, C 100/0). It runs on the session opened after the reload, which the measured phase
+   also uses. Warm-up operations are timed only to detect errors; they are excluded from the
+   statistics. The run records the warm-up's operation, read and update counts and its update
+   checks. Then diagnostics point 2 (`diagnostics_after_warmup`).
+7. **Warm-up state handling.** `--warmup-mode` must be given; there is no default (§5). Q9 is
+   resolved as **`reload`** (2026-12-06, `docs/decisions/M3_E1_Q9_resolution.md`), and measured
+   runs accept only that mode (§8):
+   * `reload`: the reset is steps 2–4 above (reset and reload, validation, stabilization), done
+     **before** the warm-up. After the warm-up nothing is reset: no reload, `VACUUM`,
+     `CHECKPOINT`, `fsync` or reconnect. The measured phase starts immediately on the same
+     session, from the deterministic post-warm-up state (generator output plus the warm-up's
+     updates). The run records the expected number of documents the warm-up touched and the
+     SHA-256 of their expected state. Diagnostics point 2 is also point 3 (`diagnostics_before`):
+     no work is done between them.
+   * `restore` (kept in code; refused for measured runs by the Q9 gate): untimed
+     `set_status`/`set_counter` writes put the generator values back in every field the warm-up
+     changed, full content must then equal the generator output, then diagnostics point 3.
+8. **Measured phase.** N operations from the measured stream, on the same session, then
+   diagnostics point 4 (`diagnostics_after`) and the `physical_summary` (§8.4).
 9. **Post-run checks.** There must be:
    * zero errors;
    * exactly one matched document per update;
    * a correct value for every 100th read (canonical content);
-   * a final state equal to a replay of the measured schedule on the generator, document by
-     document, for status and counter, plus a logical checksum;
+   * a final state equal to a replay on the generator, document by document, for status and
+     counter, plus a logical checksum. In `reload` mode the replay covers the warm-up **and**
+     the measured schedule, because the warm-up's updates persist; in `restore` mode it covers
+     the measured schedule only;
    * no open transaction.
 10. **Validity and output.** Check validity (§6) and duration, compute statistics, and write the
     raw folder.
@@ -219,12 +231,19 @@ All samples are stored.
 
 ## 8. Q9 — does the logical restoration bias the comparison?
 
-**Status.** Both warm-up modes stay available, and `--warmup-mode restore|reload` is required on
-every run; there is no default. Q9 is **unresolved**: neither mode is primary or preferred
-(decision record `docs/decisions/M3_E1_decisions_Q1-Q10.md`, 2026-12-05, which supersedes the
-earlier R2b wording that called `restore` the approved primary protocol). Measured runs are
-blocked in code until a Q9 resolution is approved and recorded (§8.6). No recommendation is made
-in this document.
+**Status.** Q9 is **resolved as `reload`** (approved 2026-12-06; decision record
+`docs/decisions/M3_E1_Q9_resolution.md`, registered in `config/e1_q9_resolution.json`). The
+protocol for every measured run, both engines and all workloads including C, is:
+
+> reload → validate → stabilize → full workload-matched warm-up → measured phase on the same
+> session → final-state verification (§4).
+
+`--warmup-mode` is still required on every run; there is no default. The Q9 gate
+(`bench/e1/q9.py`, `planning.approved_counts`) refuses a measured run in any other mode and
+requires a calibration approved in `reload` mode. The `restore` mode is kept in code for
+reference and is not used for measured runs. The 36-run control in §8.5 is **not** to be run
+(resolution requirement 7). §8.1–8.5 are the analysis that preceded the decision; they are kept
+as its record.
 
 Restoration makes the measured phase start from the **same logical state** (the generator
 output) in both engines. It does **not** make the **physical** states equivalent. Each restore
@@ -284,16 +303,17 @@ MongoDB was not available in Claude's workspace, and nothing has been run agains
 
 In update-heavy cells, `restore` probably adds a systematic, engine-specific effect: in
 PostgreSQL, TOAST bloat and earlier autovacuum (PG16 evidence); in MongoDB, different churn (not
-measured). This is a **material fairness concern**. It is reported here and left unresolved
-until Q9 is resolved and the resolution approved.
+measured). This was a **material fairness concern**. It was resolved by choosing `reload`
+(§8, status), so no restore writes happen before a measured phase.
 
 ### 8.4 What every run records for the comparison
 
 Diagnostics are taken at four untimed points:
 
-1. `after_load`: after reload and stabilization.
-2. `after_warmup`: before restore or reload.
-3. `before`: start of the measured phase.
+1. `after_load`: after reload and stabilization, before the warm-up.
+2. `after_warmup`: after the warm-up.
+3. `before`: start of the measured phase. In `reload` mode this is the same snapshot as point 2,
+   because nothing runs between the warm-up and the measured phase.
 4. `after`: end of the measured phase.
 
 `run.json` also holds a compact `physical_summary`.
@@ -308,8 +328,11 @@ The `physical_summary` adds:
 * **PostgreSQL:** `autovacuum.overlapped_measurement`. It is true if the autovacuum count rose
   during the measured phase, if the last autovacuum finished inside the measured window, or if a
   vacuum was running at its start or end. The count delta and the individual indicators are kept
-  too, so runs can be stratified by autovacuum overlap.
-* **MongoDB:** the number of checkpoints completed during the measured phase.
+  too, so runs can be stratified by autovacuum overlap. The same indicators are recorded for
+  the warm-up window (`count_delta_during_warmup`, `last_autovacuum_in_warmup_window`,
+  `running_at_warmup_start_or_end`, `overlapped_warmup`).
+* **MongoDB:** the number of checkpoints completed during the measured phase, and during the
+  warm-up (`checkpoints_during_warmup`).
 
 The resource monitor also samples database-container CPU and memory at 1 Hz (§6).
 
@@ -317,7 +340,8 @@ Caveats of this recording:
 
 * **Lag and estimates.** `pg_stat_*` counters can lag by about a second, and `n_dead_tup` is an
   estimate.
-* **Restarted counters.** A `reload` creates a new relation, so its counters restart at 0.
+* **Restarted counters.** The reload before each run creates a new relation, so its counters
+  restart at 0 at point 1.
 * **Instance-wide counters.** MongoDB `serverStatus` figures are instance-wide, not
   per-collection, and the history-store statistic names depend on the server version (all
   matching names are kept).
@@ -330,8 +354,11 @@ Caveats of this recording:
 
 ### 8.5 Proposed control (36 runs): design and limitations
 
-**Design.** Not approved (decision record, 2026-12-05). The control needs approval before it
-is run. In it, `restore` and `reload` are two conditions on an equal footing; neither is the
+**Not to be run.** Q9 was resolved as `reload` without this control (resolution requirement 7).
+The design and limitations below are kept as the analysis that preceded the decision. Limitation 3
+is updated to the implemented `reload` protocol.
+
+**Design.** Not approved (decision record, 2026-12-05). In it, `restore` and `reload` are two conditions on an equal footing; neither is the
 baseline.
 
 * **Cells.**
@@ -356,17 +383,13 @@ baseline.
    are equivalent.
 2. **3 of 27 cells.** Extending the result to the other cells assumes the mechanisms in §8.1–8.2
    dominate. Depth 5, other sizes and workload B at 1/16 KiB are not covered.
-3. **`reload` is not a neutral baseline.**
-   * *Cache source.* After a reload, caches hold pages written by the load, not pages touched by
-     the warm-up.
-   * *Fresh connections.* The database connections are reopened, and psycopg's prepared
-     statements are reset. With the auto-prepare threshold of 5, that affects only the first
-     executions of each statement shape.
-   * *Compact state.* The table is compact and freshly vacuumed: all-visible, no dead tuples.
-
-   A restore−reload difference therefore mixes "restore churn" with "different warm state".
-   A read-only re-warm after the reload would reduce this, but it is a design change and is
-   **not implemented**.
+3. **`reload` is not a churn-free baseline.** In the implemented protocol the full warm-up
+   runs after the reload, on the measurement session, so caches and psycopg's prepared
+   statements are warmed by the workload itself, as in `restore`. What remains different is the
+   physical state: `reload` starts the warm-up from a compact, freshly vacuumed table and carries
+   the warm-up's own updates (about W/2 in A, W/20 in B, none in C) into the measured phase,
+   whereas `restore` adds the restore writes on top. A restore−reload difference would therefore
+   measure the restore churn only.
 4. **Neither mode is steady state.** In workload A, the measured phase's own updates (about
    N_w/2) are likely to dominate the pre-measurement churn for long runs. The control measures
    whether that dilution is enough; it cannot be assumed.
@@ -392,7 +415,9 @@ baseline.
   no lookup key (§5). The encodings still differ, though: JSON text parsed by psycopg versus BSON
   decoded by PyMongo. That cost is part of the measured latency, differs by engine and document
   size, and is reported as part of "client-observed latency".
-* **Warm state.** Measurements use a warmed cache. Cold-cache behaviour is not studied.
+* **Warm state.** Measurements use a cache warmed by the workload-matched warm-up that follows
+  the reload (§4 step 6). Cold-cache behaviour is not studied. The warm-up's updates (A, B)
+  remain in the measured starting state, identically scheduled for both engines.
 * **Single client.** Single-threaded, one connection; no concurrency effects.
 * **Durability.** PostgreSQL `synchronous_commit=on` versus MongoDB `j:true`. Both acknowledge
   after the journal/WAL flush, but group-commit behaviour differs.

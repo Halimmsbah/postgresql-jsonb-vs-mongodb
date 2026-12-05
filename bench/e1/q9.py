@@ -1,9 +1,10 @@
 """Q9 execution gate: no measured E1 run without an approved, documented Q9 resolution.
 
-Q9 (warm-up state handling, ``restore`` vs ``reload``) is unresolved (decision record
-docs/decisions/M3_E1_decisions_Q1-Q10.md, 2026-12-05). Neither mode is preferred, and none is
-ever selected implicitly. Both modes stay technically available for validation pilots and
-calibration runs, which are not experimental results.
+Q9 (warm-up state handling, ``restore`` vs ``reload``) was resolved as ``reload`` on 2026-12-06
+(docs/decisions/M3_E1_Q9_resolution.md; gate file config/e1_q9_resolution.json). No mode is ever
+selected implicitly: --warmup-mode is always explicit. Both modes stay technically available for
+validation pilots and calibration runs, which are not experimental results; measured runs accept
+only the resolved mode.
 
 A measured run (result kind ``raw``) is allowed only if all of the following hold:
 
