@@ -1,0 +1,18 @@
+setUpClass (test_db_integration.MongoIntegration) ... skipped 'mongo integration tests not enabled; set BENCH_DB_TESTS=mongo'
+test_bigint_ids (test_db_integration.PostgresIntegration.test_bigint_ids) ... ok
+test_containment_and_path_forms_agree (test_db_integration.PostgresIntegration.test_containment_and_path_forms_agree) ... ok
+test_expression_indexes_used_under_custom_and_generic_plans (test_db_integration.PostgresIntegration.test_expression_indexes_used_under_custom_and_generic_plans)
+D3: the builder's Q1/Q2/Q3 path SQL must match the B-tree expression indexes (P3, P4, P5), ... ok
+test_full_validation_passes (test_db_integration.PostgresIntegration.test_full_validation_passes) ... ok
+test_numeric_q3_boundaries (test_db_integration.PostgresIntegration.test_numeric_q3_boundaries) ... ok
+test_refuses_reload_without_reset (test_db_integration.PostgresIntegration.test_refuses_reload_without_reset) ... ok
+test_research_target_untouched (test_db_integration.PostgresIntegration.test_research_target_untouched) ... ok
+test_reset_reloads_separate_target (test_db_integration.PostgresIntegration.test_reset_reloads_separate_target) ... ok
+test_storage_report_16kb (test_db_integration.PostgresIntegration.test_storage_report_16kb) ... ok
+test_updates_preserve_document_sizes (test_db_integration.PostgresIntegration.test_updates_preserve_document_sizes)
+Logical JSON and BSON sizes never change; the engine's per-document metric is also stable: ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 3.780s
+
+OK (skipped=1)

@@ -1,0 +1,16 @@
+test_bson_logical_size_with_int64_id (test_db_integration.MongoIntegration.test_bson_logical_size_with_int64_id) ... ok
+test_full_validation_passes (test_db_integration.MongoIntegration.test_full_validation_passes) ... ok
+test_int64_ids (test_db_integration.MongoIntegration.test_int64_ids) ... ok
+test_numeric_q3_boundaries (test_db_integration.MongoIntegration.test_numeric_q3_boundaries) ... ok
+test_refuses_reload_without_reset (test_db_integration.MongoIntegration.test_refuses_reload_without_reset) ... ok
+test_research_target_untouched (test_db_integration.MongoIntegration.test_research_target_untouched) ... ok
+test_reset_reloads_separate_target (test_db_integration.MongoIntegration.test_reset_reloads_separate_target) ... ok
+test_storage_report_16kb (test_db_integration.MongoIntegration.test_storage_report_16kb) ... ok
+test_updates_preserve_document_sizes (test_db_integration.MongoIntegration.test_updates_preserve_document_sizes)
+Logical JSON and BSON sizes never change; the engine's per-document metric is also stable: ... ok
+setUpClass (test_db_integration.PostgresIntegration) ... skipped 'postgres integration tests not enabled; set BENCH_DB_TESTS=postgres'
+
+----------------------------------------------------------------------
+Ran 9 tests in 2.184s
+
+OK (skipped=1)

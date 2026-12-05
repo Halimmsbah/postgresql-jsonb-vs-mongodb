@@ -13,7 +13,7 @@ An experimental evaluation of the impact of document size, nesting depth, indexi
 | Milestone | Status |
 |---|---|
 | M1 - Document generator and validation | Complete (generator v0.2.0) |
-| M2 - Database loading, equivalence and storage inspection | Implemented (`bench/db` v0.1.3). v0.1.2 validated locally on PostgreSQL 19.0 and MongoDB 8.0.18; v0.1.3 unit-tested — see `docs/M2_implementation.md` for what is and is not verified |
+| M2 - Database loading, equivalence and storage inspection | Implemented (`bench/db` v0.1.3). v0.1.3 integration-validated on PostgreSQL 19.0 (10/10) and MongoDB 8.0.18 (9/9) — see `docs/M2_implementation.md` for what is and is not verified |
 | M3 - Benchmark runner and experiments (E1 workloads, E2 index/query, E3 bulk insert) | In progress — specification v1.3 and E1 decision record approved; no calibration, no measured runs |
 | M4 - Workload experiments and analysis | Not started |
 

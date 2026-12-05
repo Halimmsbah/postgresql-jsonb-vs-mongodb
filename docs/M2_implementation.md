@@ -9,7 +9,8 @@ Package: `bench/db` v0.1.3 on top of M1 generator v0.2.0 (unchanged). Design: `d
 * **Local validation on DBResearch**: PostgreSQL and MongoDB integration tests passed before D3 (see
   "Local validation addendum"). M2 v0.1.2 (D3) was then verified locally on PostgreSQL 19.0 ("D3 local
   validation addendum") and validated on both engines with the pilot dataset ("M2 v0.1.2 validation
-  reports" addendum). The MongoDB integration suite has not yet been re-run at v0.1.2.
+  reports" addendum). At v0.1.3 both integration suites passed on PostgreSQL 19.0 and MongoDB 8.0.18
+  ("M2 v0.1.3 integration validation" addendum).
 
 ## Files
 
@@ -138,8 +139,8 @@ because unindexed queries scan and detoast every document), `--no-boundaries`, `
 1. **Local verification of v0.1.2 is partial.** The PostgreSQL and MongoDB integration tests
    (driver calls, COPY, server-side cursors, `$bsonSize`, update pipelines, storage reports) passed on
    DBResearch for the pre-D3 code (see addendum). At v0.1.2 the PostgreSQL integration suite (10 tests)
-   passed and both engines validated the pilot dataset; the MongoDB integration suite has not yet been
-   re-run at v0.1.2 (updated 2026-12-05).
+   passed and both engines validated the pilot dataset. At v0.1.3 both integration suites passed
+   (PostgreSQL 10/10, MongoDB 9/9) — see the v0.1.3 integration validation addendum (updated 2026-12-05).
 2. **Per-document sizes under updates.** Per-document metrics are explicit about what they measure
    (`DocumentSizeMetric`): PostgreSQL `pg_column_size(doc)` is the stored JSONB value (level
    `stored_value`); MongoDB `$bsonSize` is logical uncompressed BSON (level `logical_bson`), not on-disk
@@ -343,3 +344,65 @@ indexes only, and one `benchmark_metadata` row/document keyed `m2test_d3_plan` w
 dropped. Loading `benchmark_documents` is deferred (decision E.8, 2026-12-05).
 
 These are logical-equivalence checks, not performance measurements.
+
+### M2 v0.1.3 integration validation (DBResearch, 2026-12-05)
+
+Code: commit `904f890` (`bench/db` v0.1.3) on branch `m3-e1-workload`. Approval E.6 (restricted), granted
+by Abdelhalim Msbah for the M2 integration suites only. Evidence (copied from the session's temporary
+directory, verified byte-identical, read-only, with checksums):
+`results/m2/integration_v0.1.3_20261205/` — `m2_integration_postgres.txt`, `m2_integration_mongo.txt`,
+`snapshot_before.json`, `snapshot_after.json`, `SHA256SUMS`.
+
+**Results.** The suites ran sequentially, PostgreSQL first and MongoDB only after PostgreSQL passed. No
+failures or errors. In each run the other engine's class was skipped as designed (opt-in not set for it).
+
+| Suite | Engine | Command | Result |
+|---|---|---|---|
+| `tests.test_db_integration` | PostgreSQL 19.0 (Debian 19.0-2.pgdg12+1) | `BENCH_DB_TESTS=postgres` | **Ran 10, OK** (skipped=1: `MongoIntegration`), 3.780 s |
+| `tests.test_db_integration` | MongoDB 8.0.18 | `BENCH_DB_TESTS=mongo` | **Ran 9, OK** (skipped=1: `PostgresIntegration`), 2.184 s |
+
+The test file was run unchanged through a small runner that only logged each target name passed to the
+test's `_new()`; the names below come from that log.
+
+**Temporary targets** (all created, used and dropped by the suites; none remained):
+
+| Engine | Target | Operations |
+|---|---|---|
+| PostgreSQL | `m2test_f28237b8` | load (1 KiB, depth 3, 1,000 docs); validation, queries, id checks |
+| PostgreSQL | `m2test_f28237b8_r` | load, then reset and reload |
+| PostgreSQL | `m2test_f28237b8_u` | load; server-side updates; size checks |
+| PostgreSQL | `m2test_f28237b8_s` | load (16 KiB, depth 5, 1,000 docs); storage report |
+| PostgreSQL | `m2test_f28237b8_x` | load (1 KiB, depth 3, 20,000 docs); B-tree expression indexes P3/P4/P5 created one at a time, `ANALYZE`, `EXPLAIN (FORMAT JSON)` under custom and generic plans, index dropped |
+| MongoDB | `m2test_89cfd21d` | load (1 KiB, depth 3, 1,000 docs); validation, queries, int64 id checks |
+| MongoDB | `m2test_89cfd21d_r` | load, then reset and reload |
+| MongoDB | `m2test_89cfd21d_u` | load; pipeline updates; size checks |
+| MongoDB | `m2test_89cfd21d_s` | load (16 KiB, depth 5, 1,000 docs); storage report including `fsync` (no lock) |
+
+Read-only: the existence and load metadata of `benchmark_documents` (`test_research_target_untouched`).
+
+**`benchmark_metadata` activity** (rows keyed only by the temporary targets; no other row written):
+
+| Engine | Observed (after − before) | Explanation |
+|---|---|---|
+| PostgreSQL | `n_tup_ins` 17 → 23 (+6), `n_tup_upd` 17 → 23 (+6), `n_tup_hot_upd` 17 → 23 (+6), `n_tup_del` 16 → 22 (+6), `n_dead_tup` 17 → 23 (+6) | 6 loads (base, `_r` twice, `_u`, `_s`, `_x`): each inserts its row (`loading`) and updates it (`complete`); 6 deletes = the `_r` reset + 5 cleanups. Each update and delete leaves a dead row version, hence `n_dead_tup` +6. Expected effects of the test operations; autovacuum reclaims them. No `VACUUM` was run. |
+| MongoDB | write operations on the collection 17 → 32 (+15) | 5 loads (base, `_r` twice, `_u`, `_s`) × 2 upserts (`loading`, `complete`) = 10, + 5 deletes (`_r` reset + 4 cleanups) |
+
+The counters are cumulative since the last statistics reset (PostgreSQL) / server start (MongoDB); the
+"before" values include earlier M2 sessions.
+
+**Before/after verification** (read-only snapshots: PostgreSQL session with
+`default_transaction_read_only = on`; MongoDB read commands only; `docker ps`). The only differences
+between the two snapshots are the six `benchmark_metadata` activity counters above.
+
+| Check | Before = after |
+|---|---|
+| `m2test_d3_plan`, PostgreSQL | 20,000 rows, ids 0–19999 distinct; ordered content MD5 `a4bd01785d84a66a461c5715ea096845`; sizes heap 1,212,416 / table 63,635,456 / indexes 466,944 / total 64,102,400 bytes; primary key only; `n_tup_upd` 0, `n_tup_del` 0 |
+| `m2test_d3_plan`, MongoDB | 20,000 documents, all `_id` int64, 0–19999; `dbHash` `c7faba5e56922c4f1e3a4a06702acaf6`; `_id_` only; simple collation; collection write operations 20 (unchanged) |
+| `m2test_d3_plan` metadata | PostgreSQL row MD5 `054b58deab2bb8781ded9e7f2a187b6c`, `updated_at` 2026-12-05 15:56:31.768511+00; MongoDB document SHA-256 `9d1d921b…efd3`; `benchmark_metadata` `dbHash` `0cb18fbc33d1627117e8195f6d52d10f` |
+| `benchmark_documents` | absent in both engines |
+| Tables / collections | only `benchmark_metadata` and `m2test_d3_plan` in each engine; no `m2test_*` (other than the protected one) or `e1test_*` object remains |
+| Containers | `dbresearch-postgres` (`e34e7e63d544`) and `dbresearch-mongo` (`77b16ced3216`) running throughout; not started, stopped, restarted or switched |
+
+**Not executed:** E1 integration tests, workload A/B/C validation runs, Q9 diagnostics, calibration,
+benchmarks, container switching, and any write to `m2test_d3_plan`. These are correctness checks, not
+performance measurements.
