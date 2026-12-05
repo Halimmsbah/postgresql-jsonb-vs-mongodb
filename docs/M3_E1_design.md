@@ -89,7 +89,9 @@ Calibration runs are written under `results/e1/calibration/` and are not experim
 7. **Warm-up state handling.** `--warmup-mode` must be given; there is no default (§5):
    * `restore`: untimed `set_status`/`set_counter` writes put the original generator values back
      in every field the warm-up changed. Full content must then equal the generator output.
-   * `reload`: reset, reload, validate and stabilize again. This is the control.
+   * `reload`: reset, reload, validate and stabilize again.
+   * Q9 is unresolved: neither mode is primary or preferred, and the modes are not treated as
+     equivalent in any workload (spec v1.3 §4 step 7; decision record Q9).
    * Then diagnostics point 3 (`diagnostics_before`).
 8. **Measured phase.** N operations from the measured stream, then diagnostics point 4
    (`diagnostics_after`) and the `physical_summary` (§8.4).
@@ -218,9 +220,11 @@ All samples are stored.
 ## 8. Q9 — does the logical restoration bias the comparison?
 
 **Status.** Both warm-up modes stay available, and `--warmup-mode restore|reload` is required on
-every run; there is no default. `restore` remains the approved primary protocol. No final
-recommendation is made in this document: that waits for the control in §8.5, run on the real
-PostgreSQL 19 / MongoDB 8.0 environment and approved by the researcher.
+every run; there is no default. Q9 is **unresolved**: neither mode is primary or preferred
+(decision record `docs/decisions/M3_E1_decisions_Q1-Q10.md`, 2026-12-05, which supersedes the
+earlier R2b wording that called `restore` the approved primary protocol). Measured runs are
+blocked in code until a Q9 resolution is approved and recorded (§8.6). No recommendation is made
+in this document.
 
 Restoration makes the measured phase start from the **same logical state** (the generator
 output) in both engines. It does **not** make the **physical** states equivalent. Each restore
@@ -281,7 +285,7 @@ MongoDB was not available in Claude's workspace, and nothing has been run agains
 In update-heavy cells, `restore` probably adds a systematic, engine-specific effect: in
 PostgreSQL, TOAST bloat and earlier autovacuum (PG16 evidence); in MongoDB, different churn (not
 measured). This is a **material fairness concern**. It is reported here and left unresolved
-until the control is run and its outcome approved.
+until Q9 is resolved and the resolution approved.
 
 ### 8.4 What every run records for the comparison
 
@@ -326,7 +330,9 @@ Caveats of this recording:
 
 ### 8.5 Proposed control (36 runs): design and limitations
 
-**Design.** The control needs approval before it is run.
+**Design.** Not approved (decision record, 2026-12-05). The control needs approval before it
+is run. In it, `restore` and `reload` are two conditions on an equal footing; neither is the
+baseline.
 
 * **Cells.**
   * 1 KiB/d3/A (autovacuum mechanism);
@@ -338,11 +344,10 @@ Caveats of this recording:
   adjacent, and their order alternates across repetitions.
 * **Outcomes.** Median throughput and P50/P95/P99 per operation type, read next to the §8.4
   diagnostics.
-* **Proposed decision rule** (to be fixed before the runs):
-  * `restore` stays primary only if, for every control cell and engine, the restore−reload
-    difference in median throughput and in P95 is within max(5 %, the range of the three
-    repetitions), **and** the PostgreSQL/MongoDB ratio does not change direction.
-  * Otherwise `reload` becomes primary for all cells, and the switch is reported in the paper.
+* **Proposed decision rule:** not approved. The R2b proposal ("`restore` stays primary
+  unless …; otherwise `reload` becomes primary") presumed `restore` as the default, which the
+  decision record does not accept. A rule that presumes neither mode must be written and approved
+  before any control run.
 
 **Limitations of this control.** These need to be weighed before relying on it:
 
@@ -371,7 +376,7 @@ Caveats of this recording:
 6. **Effects are inferred from outcomes.** For MongoDB the mechanism is unmeasured until these
    runs. The decision rule uses throughput and latency, so it covers MongoDB indirectly; the
    diagnostics explain the result, they do not decide it.
-7. **Calibration interaction.** N_w/W are calibrated under one warm-up mode. If the primary mode
+7. **Calibration interaction.** N_w/W are calibrated under one warm-up mode. If the resolved mode
    changes, run durations may shift; the 30 s flag catches short runs. This affects duration, not
    the restore/reload comparison itself.
 8. **Not experimental results.** Control runs are a sensitivity analysis of the protocol. They can

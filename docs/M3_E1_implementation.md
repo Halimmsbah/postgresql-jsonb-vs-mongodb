@@ -39,15 +39,16 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
   * `test_e1_runner.py` (6)
   * `test_e1_sessions.py` (12)
   * `test_e1_environment.py` (15)
-  * `test_e1_verify_script.py` (7, verification-script control flow)
+  * `test_e1_verify_script.py` (4, general-verification control flow; H3)
   * `test_e1_verify_results.py` (17)
-  * `test_e1_integration.py`: 5 per engine, opt-in through `BENCH_E1_TESTS`
+  * `test_e1_integration.py`: 3 per engine, opt-in through `BENCH_E1_TESTS`; no workload, no warm-up mode (H3)
 * **Docs:**
   * `docs/M3_E1_design.md`
   * this file
   * `docs/experiments/E1_Q9/`: physical-effects script, PG 16.15 output and a provenance README
-* **Verification script:** `scripts/e1_local_verify.sh`, the local verification run. It is
-  **not read-only**: it changes container states and writes test data (see below).
+* **Verification script:** `scripts/e1_local_verify.sh`, general verification only (H3): guarded
+  unit tests and read-only checks. It changes no container state and touches no database (see
+  "Verification procedures" below).
 
 ### Changed (narrow, opt-in; M2 behaviour unchanged unless stated)
 
@@ -65,7 +66,9 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
    only the generated document body. Sampled-read verification rejects any payload containing
    `_id` and checks the content against the generator for the requested id. Design §5 has a
    table of exactly what each engine returns.
-2. **Q9 recording.** No protocol change: `restore` stays primary and `reload` stays available.
+2. **Q9 recording.** No protocol change: both `restore` and `reload` stay available. (The R2b
+   text said `restore` stays primary; superseded by the decision record of 2026-12-05: Q9 is
+   unresolved and neither mode is primary.)
    * Physical diagnostics are now taken at four untimed points (after load, after warm-up,
      before measurement, after measurement).
    * Added for PostgreSQL: TOAST size, the last autovacuum/autoanalyze time, any (auto)vacuum in
@@ -93,8 +96,9 @@ Package `bench/e1` v0.1.0. The design and the Q9 analysis are in `docs/M3_E1_des
   also holds when they are run without the script.
 * **Docker routing.** `verify_identity` refuses a non-default `DOCKER_CONTEXT`, as well as a
   foreign `DOCKER_HOST`.
-* **Q9: unchanged and unresolved.** Both modes remain available, `restore` remains the approved
-  primary, and no final recommendation is made until the control has run on PostgreSQL 19.0 and
+* **Q9: unchanged and unresolved.** Both modes remain available and neither is primary or
+  preferred (decision record, 2026-12-05; the R2b text called `restore` the approved primary).
+  No final recommendation is made until the control has run on PostgreSQL 19.0 and
   MongoDB 8.0 and its results have been reviewed (design §8).
 
 ## Tests run in Claude's workspace
@@ -185,111 +189,134 @@ class-level entries):
 * any Docker command;
 * `scripts/e1_local_verify.sh` against real Docker. Only its control flow was run, with a
   stand-in `python`.
+* E1 functional validation (`validate-pilot`) against either engine.
 * calibration;
 * any measured run.
 
 The Q9 diagnostic used a temporary **PostgreSQL 16.15** cluster in the workspace, with no timing.
 
-## Verification script: classification and writes
+## Verification procedures (H3, 2026-12-06)
 
-`scripts/e1_local_verify.sh` is **not read-only** and **not a benchmark**. It changes container
-running states, runs tests that write to the databases, and runs the E1 runner on a tiny
-validation pilot.
+Four separate procedures. None of them starts another, and each of 2–4 needs its own explicit
+approval for that run. Earlier revisions combined 1–3 in one script that switched containers and
+ran a fixed workload-A pilot in `restore` mode. That combined script was replaced.
 
-### Everything it may write
+| # | Procedure | Command | Containers | Databases | Workloads / warm-up mode |
+|---|---|---|---|---|---|
+| 1 | General verification | `bash scripts/e1_local_verify.sh` | read-only inspection; never started, stopped or switched | none | none |
+| 2 | M2 integration tests | `BENCH_DB_TESTS=<engine> python -m unittest tests.test_db_integration -v` | the selected engine must already run; not managed | `m2test_<random>` objects, dropped at the end | none |
+| 3 | E1 integration tests | `BENCH_E1_TESTS=<engine> python -m unittest tests.test_e1_integration -v` | identity, Docker Desktop and "exactly this engine runs" checked first; not managed | `e1test_s1kb_d1` reloaded and validated; protected objects read only | none |
+| 4a | E1 functional validation | `python -m bench.e1 validate-pilot --engine <engine> --size-kb 1 --depth 1 --count 1000 --workload <W> --n 200 --warmup-mode <MODE> --no-manage-containers` | not managed with `--no-manage-containers` | `e1test_s1kb_d1` | `<W>` and `<MODE>` named explicitly by the operator; nothing is chosen by the code |
+| 4b | Measured experiments | `python -m bench.e1 run` / `run-cell` | per spec v1.3 §4 | `e1test_*` | blocked while Q9 is unresolved; approved Q9 mode and approved calibration in that mode |
+
+**1. General verification** (`scripts/e1_local_verify.sh`). It runs:
+
+* the repository state;
+* the unit tests under the fail-closed guard (`docs/test_safety.md`; the integration classes are
+  always skipped by that command);
+* `python -m bench.e1 check-env`, which is read-only: `docker info`, `docker inspect` of the two
+  DBResearch containers, `docker volume inspect` of their volumes, `tasklist.exe` and the memory
+  check;
+* `python -m bench.e1 show-q9`, which is read-only.
+
+It writes only `results/e1/verification/<stamp>/`, which is git-ignored. Its control flow is
+tested with a stand-in `python` (`tests/test_e1_verify_script.py`). The test also checks that the
+script text contains no Docker or compose command, no integration test, no pilot, calibration or
+run, and no workload or warm-up mode.
+
+**2 and 3. Integration tests.**
+
+* They run one engine at a time, with that engine already running, and never together with
+  unit-test modules: under the guard they are skipped.
+* The E1 integration tests check the E1 database layer only: target reload and validation,
+  session semantics, and protected objects unchanged. They execute no workload and select no
+  warm-up mode.
+
+**4a. E1 functional validation.**
+
+* This is a validation pilot, not a result (`results/e1/validation/`). It is the only procedure
+  that executes a workload outside measured experiments.
+* The operator names the workload and the warm-up mode explicitly on every invocation. No
+  combination is implied or preferred, because Q9 is unresolved.
+
+**Writes by procedures 2–4a.** None of them deletes or recreates volumes or touches Docker Desktop.
 
 | Where | Object | What happens | By |
 |---|---|---|---|
-| PostgreSQL + MongoDB | `e1test_s1kb_d1` | Reset (drop + reload, 1,000 docs), updated, validated; **left in place** | E1 integration tests, CLI validation pilot |
-| PostgreSQL + MongoDB | `m2test_<8 hex chars>`, `…_r`, `…_u`, `…_s`, `…_x` | Created, loaded and queried; the D3 test creates expression indexes on them (PostgreSQL); **dropped at the end** (a drop failure is an ERROR) | M2 integration tests |
-| PostgreSQL + MongoDB | `benchmark_metadata` | Only the rows/documents whose key is one of the names above are written or deleted. PostgreSQL creates the table if it is missing | M2 loader (both tests) |
-| PostgreSQL | whole instance | `VACUUM (ANALYZE)` on `e1test_s1kb_d1`; `CHECKPOINT` (instance-wide flush, no data change) | E1 stabilization |
-| MongoDB | whole instance | `fsync` (instance-wide flush, no data change) | E1 stabilization |
-| Containers | `dbresearch-postgres`, `dbresearch-mongo` | Stopped/started; original states restored at exit | the script, via `bench.e1.environment` |
-| Files (repo) | `results/e1/verification/<stamp>/`, `results/e1/validation/` | Logs, reports and the pilot's raw folder (git-ignored) | the script, CLI pilot |
-| Files (temp) | system temp directory | Integration-test raw folders and monitor CSVs (temporary) | E1 integration tests |
+| PostgreSQL + MongoDB | `e1test_s1kb_d1` | Reset (drop + reload, 1,000 docs), validated; updated by a pilot; **left in place** | 3, 4a |
+| PostgreSQL + MongoDB | `m2test_<8 hex chars>`, `…_r`, `…_u`, `…_s`, `…_x` | Created, loaded and queried; **dropped at the end** | 2 |
+| PostgreSQL + MongoDB | `benchmark_metadata` | Only the rows/documents keyed by the names above | 2, 3, 4a |
+| PostgreSQL | whole instance | `VACUUM (ANALYZE)` on the E1 target; `CHECKPOINT` | 4a (stabilization) |
+| MongoDB | whole instance | `fsync` | 4a (stabilization) |
+| Files | `results/e1/validation/`; system temp directory | pilot folders; integration-test temporary files | 3, 4a |
 
-### What it never writes
+**Never written:**
 
-* **`benchmark_documents`**: read only (existence, count, load metadata), compared before and
-  after.
-* **`m2test_d3_plan`**: read only. It can never be reset: it is in
-  `bench.db.base.PROTECTED_NAMES`, and E1 refuses it as a target. M2 test names are
-  `m2test_` + 8 random hex characters, which cannot form `d3_plan`.
+* `benchmark_documents` and `m2test_d3_plan` are read only.
+* `m2test_d3_plan` can never be reset: it is in `bench.db.base.PROTECTED_NAMES`, and E1 refuses it
+  as a target.
 
-### Safety confirmations
+**Docker.**
 
-Each item says how it is enforced and how it is tested. "Tested" means unit tests in this
-workspace, not a run against your Docker.
+* The only Docker commands anywhere in `bench/e1` are `docker info`, `docker inspect` and
+  `docker volume inspect`, plus the allowlisted `docker compose ... start|stop postgres|mongo`.
+* `compose start|stop` is used only by `validate-pilot`, `calibrate` and `run` without
+  `--no-manage-containers`. It is never used by procedures 1–3.
+* Tests: `test_e1_environment` (allowlist, identity mismatches, Desktop detection, context and host
+  refusal) and a source scan of `bench/e1`.
 
-1. **Docker Desktop and unrelated containers are never touched.**
-   * The only Docker commands are:
-     * `docker info`;
-     * `docker inspect` of the two DBResearch containers;
-     * `docker volume inspect` of their two volumes;
-     * `docker compose --env-file .env -f docker/compose.yaml -p dbresearch start|stop postgres|mongo`.
-   * Other verbs and services are refused (`Docker.compose` allowlist).
-   * A Docker Desktop engine is refused: the run aborts on a foreign `DOCKER_HOST`, a non-default
-     `DOCKER_CONTEXT`, or `docker info` reporting Docker Desktop.
-   * Docker Desktop itself is only observed: `tasklist.exe` reads the Windows process list.
-   * Tests: `test_e1_environment` (allowlist, identity mismatches, Desktop detection, context and
-     host refusal), `test_e1_verify_script.test_no_destructive_docker_commands`, and a source scan
-     of `bench/e1`.
-2. **No volume is deleted or recreated.**
-   * There is no `down`, `rm`, `kill`, `prune`, volume or image command anywhere in `bench/e1` or
-     the script.
-   * `compose start` only starts existing containers, and `compose stop` only stops them; neither
-     creates or removes containers or volumes.
-   * Identity checks require both named volumes to exist and be mounted. A missing one aborts the
-     run; it is not created.
-3. **`m2test_d3_plan` is never reset.** See "What it never writes" above. Tests:
-   `test_e1_verify_results.TestTargetsAndM2`; and `test_e1_integration` compares its state before
-   and after (when run).
-4. **Original container states are restored, even after a failure.**
-   * The states are recorded before the first change.
-   * The `EXIT` trap restores them after a normal end, a test failure, a switch failure, Ctrl-C,
-     SIGTERM or SIGHUP. Restoring stops first, then starts, then re-reads the states.
-   * A mismatch or error fails the script and is reported. Nothing is deleted in that case.
-   * Not possible after SIGKILL, a WSL shutdown or power loss.
-   * Tests: `test_e1_verify_script` (success, test failure, switch failure, SIGTERM, failed
-     restore).
-5. **It stops before database mutations if identity checks fail.**
-   * Order: unit tests (no database) → read-only `check-env` → **exit 1 if it fails**. No
-     container action, no database connection.
-   * Every switch re-runs the identity check and the Docker Desktop check. If a switch fails, no
-     database test runs for that engine.
-   * The E1 integration tests and every E1 run re-check identity before connecting.
-   * The M2 integration tests (unchanged M2 code) do not check identity themselves. In the
-     script they only run after `check-env` and a successful identity-checked switch.
-   * Tests: `test_e1_verify_script` (identity failure → no further actions; switch failure → no
-     database tests for that engine).
-
-## Local verification (only after your approval to apply the patch)
+## Next phase (after the approved verification procedures pass)
 
 ```bash
-cd ~/db-benchmark && source .venv/bin/activate
-bash scripts/e1_local_verify.sh
-# only if tasklist.exe interop is unavailable and Docker Desktop is confirmed closed:
-# E1_ATTEST_DOCKER_DESKTOP_CLOSED=1 bash scripts/e1_local_verify.sh
-```
-
-The report goes to `results/e1/verification/<stamp>/` (git-ignored). The exit code is 0 only if
-every step passed, including restoring the container states.
-
-## Next phase (after local verification passes)
-
-```bash
+# <MODE> = restore or reload: Q9 is unresolved and neither is preferred; no mode is implied here.
 python -m bench.e1 plan --plan-seed <seed>            # once; record the seed
-python -m bench.e1 calibrate --workload C --provisional-n 20000 --warmup-mode restore
-python -m bench.e1 calibrate --workload B --provisional-n 20000 --warmup-mode restore
-python -m bench.e1 calibrate --workload A --provisional-n 20000 --warmup-mode restore
+python -m bench.e1 calibrate --workload C --provisional-n 20000 --warmup-mode <MODE>
+python -m bench.e1 calibrate --workload B --provisional-n 20000 --warmup-mode <MODE>
+python -m bench.e1 calibrate --workload A --provisional-n 20000 --warmup-mode <MODE>
 python -m bench.e1 show-calibration                   # review; flag short runs
-python -m bench.e1 approve-calibration --by "<name>"  # explicit approval
+python -m bench.e1 show-q9                            # read-only: resolved? which mode?
+python -m bench.e1 approve-calibration --by "<name>"  # refused until Q9 is resolved, and only for that mode
 ```
 
-Before any measured run, the Q9 control (design §8.5) and its decision rule should be approved,
-run on PostgreSQL 19.0 / MongoDB 8.0, and reviewed. Until then the primary warm-up protocol stays
-unresolved: `restore` is the approved default, and `reload` is the control.
+Q9 is unresolved: neither `restore` nor `reload` is primary, preferred or a default, and every
+command needs `--warmup-mode`. Measured runs are blocked in code until a Q9 resolution has been
+approved and recorded (see "Q9 execution gate" below). Any Q9 control (design §8.5) and its
+decision rule need their own approval before they are run.
+
+## Q9 execution gate (H2, 2026-12-06)
+
+Implemented in `bench/e1/q9.py`, `bench/e1/planning.py`, `bench/e1/orchestrate.py` and
+`bench/e1/cli.py`. Tests: `tests/test_e1_q9_gate.py` and `tests/test_e1_planning.py`. Every
+mode-dependent case is tested for both modes.
+
+* **Measured runs are blocked while Q9 is unresolved.**
+  * `run` and `run-cell` (result kind `raw`) need a verified resolution in
+    `config/e1_q9_resolution.json`.
+  * The check happens in `execute_run` before any environment, Docker or database action and
+    before any result folder is created.
+  * The CLI checks it again before calling `execute_run`.
+  * No resolution file exists, so `show-q9` reports `"resolved": false, "measured_runs": "blocked"`.
+* **Recording a resolution.**
+  * The resolution file is written only by
+    `approve-q9-resolution --mode <MODE> --by <name> --decision-record docs/decisions/<file>`.
+  * The decision record must lie under `docs/decisions/` and contain exactly one line
+    `Q9 resolution: <MODE>`, matching `--mode`.
+  * The file stores SHA-256 hashes of its own content and of the decision record. Any later edit
+    to either re-blocks measured runs.
+  * An existing resolution is never overwritten.
+* **Calibration approval alone never authorizes a measured run.**
+  * Each calibration entry records its `warmup_mode`.
+  * `approve-calibration` is refused while Q9 is unresolved, and also when any workload was
+    calibrated in another mode or without one.
+  * `approved_counts` requires the resolved mode, an approval in that mode, and an unmodified
+    calibration file.
+  * A measured run must use exactly the approved N_w and W.
+* **No implicit mode.**
+  * `--warmup-mode` is required on `validate-pilot`, `calibrate`, `run` and `run-cell`.
+  * `execute_run` has no default and rejects missing or unknown values.
+  * `record_calibration` needs an explicit mode.
+* **Both modes stay available.** Validation pilots and calibration runs work in both modes while
+  Q9 is unresolved, because they are not experimental results.
 
 ## D6 archive command (added after the R2b import, 2026-12-05)
 

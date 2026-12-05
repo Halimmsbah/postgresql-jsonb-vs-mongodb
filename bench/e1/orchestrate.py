@@ -11,10 +11,11 @@ Protocol of execute_run():
  4. Stabilization: PostgreSQL VACUUM (ANALYZE) + CHECKPOINT; MongoDB fsync.
  5. Monitor (1 Hz, separate process) starts.
  6. Warm-up: W operations of the separate warm-up schedule.
- 7. Warm-up state handling (Q9):
-      restore (primary): untimed set_status/set_counter back to the generator values for the
-                         fields warm-up changed, then full content == generator check.
-      reload  (control): reset + reload + validation + stabilization after warm-up.
+ 7. Warm-up state handling (Q9, unresolved; the mode is always given explicitly and neither
+    mode is preferred or assumed equivalent to the other in any workload):
+      restore: untimed set_status/set_counter back to the generator values for the
+               fields warm-up changed, then full content == generator check.
+      reload:  reset + reload + validation + stabilization after warm-up.
     Physical-state diagnostics are recorded before and after the measured phase.
  8. Measured phase: N operations of the measured schedule.
  9. Monitor stops. Post-run checks: zero errors, every update matched exactly one document,
@@ -41,7 +42,8 @@ from .environment import (
     memory_precheck, switch_to, verify_identity,
 )
 from .monitor import HEADER as RESOURCE_HEADER, Monitor, evaluate
-from .planning import MIN_DURATION_S, engine_order
+from .planning import MIN_DURATION_S, approved_counts, engine_order
+from .q9 import WARMUP_MODES, check_mode  # noqa: F401  (WARMUP_MODES re-exported)
 from .results import run_id as make_run_id, write_run
 from .runner import run_phase
 from .schedule import Op, Schedule, check_count
@@ -50,7 +52,6 @@ from .stats import phase_statistics
 from .targets import check_e1_target, e1_target
 from .verify import check_final_state, check_sampled_reads, check_updates, replay, restore_plan
 
-WARMUP_MODES = ("restore", "reload")
 LOAD_BATCH = 1000
 
 
@@ -174,16 +175,23 @@ def physical_summary(engine: str, record: dict, window) -> dict:
 
 
 def execute_run(*, engine: str, cfg: GeneratorConfig, workload: str, rep: int, n_measured: int, n_warmup: int,
-                kind: str, warmup_mode: str = "restore", manage_containers: bool = True,
+                kind: str, warmup_mode: str, manage_containers: bool = True,
                 attest_docker_desktop_closed: bool = False, env_file: str | None = None,
                 results_base: Path | None = None, extra: dict | None = None, docker: Docker | None = None) -> tuple[Path, dict]:
     if engine not in ("postgres", "mongo"):
         raise ValueError("engine must be postgres or mongo")
-    if warmup_mode not in WARMUP_MODES:
-        raise ValueError(f"warmup_mode must be one of {WARMUP_MODES}")
+    check_mode(warmup_mode)                     # explicit restore | reload; never a default (Q9)
     check_count(n_measured)
     check_count(n_warmup)
     engine_order(rep)
+    if kind == "raw":
+        # Q9 execution gate, before any environment, Docker or database action and before any
+        # result folder: a measured run needs an approved Q9 resolution for this mode and a
+        # calibration approved in that mode, and must use exactly the approved counts.
+        counts = approved_counts(workload, warmup_mode)
+        if (counts["N_w"], counts["W"]) != (n_measured, n_warmup):
+            raise PermissionError(f"measured runs must use the approved counts N={counts['N_w']}, W={counts['W']}; "
+                                  f"got N={n_measured}, W={n_warmup}")
     read_env_file(env_file or ENV_FILE)
     target = check_e1_target(e1_target(cfg.size_kb, cfg.depth))
     rid = make_run_id(kind, cfg.size_kb, cfg.depth, workload, rep, engine)

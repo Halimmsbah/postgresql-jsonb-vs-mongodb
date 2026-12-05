@@ -5,14 +5,19 @@
   validate-pilot       small NON-performance validation run(s) -> results/e1/validation/
   calibrate            provisional runs on 4 KiB / depth 3 for one workload, both engines -> config/e1_calibration.json
   show-calibration     print the calibration file and its approval state
-  approve-calibration  record explicit approval (required before measured runs)
+  approve-calibration  record explicit approval (requires an approved Q9 resolution; same warm-up mode)
+  show-q9              read-only: Q9 resolution state; measured runs are blocked while Q9 is unresolved
+  approve-q9-resolution  record an approved, documented Q9 resolution (never overwrites)
   run                  one measured run (engine, configuration, workload, repetition) -> results/e1/raw/
   run-cell             both engines for one repetition in the approved order -> results/e1/raw/
   status               list result folders, their status and checksum state
   archive              D6: copy complete result folders, with checksum verification, to another filesystem
 
-Measured runs take N_w and W only from the approved calibration file; they cannot be
-given on the command line. Container management (compose stop/start of the two DBResearch
+Measured runs (run, run-cell) are blocked while Q9 is unresolved. They need an approved Q9
+resolution, --warmup-mode equal to the resolved mode, and a calibration approved in that mode;
+N_w and W come only from that file and cannot be given on the command line. Calibration approval
+alone never authorizes a measured run. --warmup-mode is required on every database command and
+has no default. Container management (compose stop/start of the two DBResearch
 services) is on for run/calibrate/validate-pilot; --no-manage-containers only verifies.
 """
 from __future__ import annotations
@@ -30,6 +35,7 @@ from .planning import (
     ENGINES, REFERENCE, approve_calibration, approved_counts, calibrated_counts, cell_plan, engine_order,
     load_calibration, record_calibration,
 )
+from . import q9
 from .archive import archive
 from .results import KINDS, RESULTS_DIR, list_runs
 from .schedule import WORKLOADS, check_count, warmup_count
@@ -50,8 +56,9 @@ def _common(p, dataset=True):
         p.add_argument("--depth", type=int, required=True, choices=[1, 3, 5])
         p.add_argument("--count", type=int, required=True)
     p.add_argument("--seed", type=int, default=None, help="dataset/schedule seed (default: config/generator.toml)")
-    p.add_argument("--warmup-mode", choices=["restore", "reload"], required=True,
-                   help="restore = primary protocol; reload = Q9 control")
+    p.add_argument("--warmup-mode", choices=list(q9.WARMUP_MODES), required=True,
+                   help="warm-up state handling, required, no default: restore | reload. "
+                        "Q9 is unresolved; neither mode is preferred (docs/decisions/M3_E1_decisions_Q1-Q10.md)")
     p.add_argument("--no-manage-containers", action="store_true",
                    help="do not start/stop containers; only verify that exactly the selected engine runs")
     p.add_argument("--attest-docker-desktop-closed", action="store_true",
@@ -118,7 +125,8 @@ def cmd_calibrate(a) -> int:
             print("calibration not recorded: a calibration run was rejected/aborted", file=sys.stderr)
             return 1
         rates[engine], ids[engine] = rec["statistics"]["throughput_ops_s"], rec["run_id"]
-    entry = record_calibration(a.workload, {"n": a.provisional_n, "w": w, "warmup_mode": a.warmup_mode}, rates, ids)
+    entry = record_calibration(a.workload, {"n": a.provisional_n, "w": w, "warmup_mode": a.warmup_mode}, rates, ids,
+                               warmup_mode=a.warmup_mode)
     print(json.dumps(entry, indent=2))
     print("calibration recorded (NOT approved). Review, then: python -m bench.e1 approve-calibration --by <name>")
     return 0
@@ -137,14 +145,16 @@ def cmd_approve(a) -> int:
     return 0
 
 
-def _measured_counts(workload):
-    c = approved_counts(workload)
-    return c["N_w"], c["W"], {"calibration_sha256": c["calibration_sha256"], "approved_by": c["approved_by"]}
+def _measured_counts(workload, warmup_mode):
+    """Q9 gate + approved calibration for this mode (raises PermissionError otherwise)."""
+    c = approved_counts(workload, warmup_mode)
+    return c["N_w"], c["W"], {"calibration_sha256": c["calibration_sha256"], "approved_by": c["approved_by"],
+                              "warmup_mode": c["warmup_mode"], "q9_resolution": c["q9_resolution"]}
 
 
 def cmd_run(a) -> int:
     from .orchestrate import execute_run
-    n, w, info = _measured_counts(a.workload)
+    n, w, info = _measured_counts(a.workload, a.warmup_mode)
     cfg = load_config(size_kb=a.size_kb, depth=a.depth, count=a.count, seed=a.seed)
     folder, rec = execute_run(engine=a.engine, cfg=cfg, workload=a.workload, rep=a.rep, n_measured=n, n_warmup=w,
                               kind="raw", extra={"calibration": info}, **_kw(a))
@@ -154,7 +164,7 @@ def cmd_run(a) -> int:
 
 def cmd_run_cell(a) -> int:
     from .orchestrate import run_cell
-    n, w, info = _measured_counts(a.workload)
+    n, w, info = _measured_counts(a.workload, a.warmup_mode)
     cfg = load_config(size_kb=a.size_kb, depth=a.depth, count=a.count, seed=a.seed)
     rc = 0
     for folder, rec in run_cell(cfg=cfg, workload=a.workload, rep=a.rep, n_measured=n, n_warmup=w, kind="raw",
@@ -162,6 +172,19 @@ def cmd_run_cell(a) -> int:
         print(_summary(folder, rec))
         rc |= rec["status"] in ("rejected", "aborted")
     return int(rc)
+
+
+def cmd_show_q9(a) -> int:
+    print(json.dumps(q9.status(), indent=2))
+    return 0
+
+
+def cmd_approve_q9(a) -> int:
+    data = q9.record_resolution(a.mode, a.by, a.decision_record)
+    print(json.dumps(data, indent=2))
+    print(f"Q9 resolution recorded: {data['mode']} (approved by {data['approved_by']}). Calibration must be "
+          f"run and approved with --warmup-mode {data['mode']} before any measured run.")
+    return 0
 
 
 def cmd_status(a) -> int:
@@ -227,6 +250,16 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "run":
             p.add_argument("--engine", required=True, choices=list(ENGINES))
         p.set_defaults(func=func)
+
+    p = sub.add_parser("show-q9", help="read-only: Q9 resolution state and whether measured runs are blocked")
+    p.set_defaults(func=cmd_show_q9)
+    p = sub.add_parser("approve-q9-resolution",
+                       help="record an approved Q9 resolution (required before any measured run); never overwrites")
+    p.add_argument("--mode", required=True, choices=list(q9.WARMUP_MODES))
+    p.add_argument("--by", required=True, help="name of the approving researcher")
+    p.add_argument("--decision-record", required=True,
+                   help="repository-relative path under docs/decisions/ containing the line 'Q9 resolution: <mode>'")
+    p.set_defaults(func=cmd_approve_q9)
 
     p = sub.add_parser("status")
     p.set_defaults(func=cmd_status)

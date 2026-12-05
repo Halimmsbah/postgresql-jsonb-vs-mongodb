@@ -279,18 +279,21 @@ class TestCliAndAbort(unittest.TestCase):
         from bench.e1.environment import Docker
         failing = Docker(run=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "cannot connect"))
         calls = []
-        with tempfile.TemporaryDirectory() as d, \
-                mock.patch.object(orchestrate, "docker_desktop_status", return_value={"closed": True, "method": "stub"}), \
-                mock.patch.object(orchestrate, "wait_ready", _must_not_run("wait_ready", calls), create=True), \
-                mock.patch.object(orchestrate, "open_store", _must_not_run("open_store", calls)), \
-                mock.patch.object(orchestrate, "open_session", _must_not_run("open_session", calls)):
-            folder, rec = orchestrate.execute_run(engine="postgres", cfg=CFG, workload="C", rep=1, n_measured=200,
-                                                  n_warmup=1000, kind="validation", results_base=Path(d),
-                                                  docker=failing, env_file="/nonexistent/.env")
-            self.assertEqual(rec["status"], "aborted")
-            self.assertIn("docker info failed", rec["abort_reason"])
-            self.assertTrue(verify_checksums(folder))
-            self.assertEqual(json.loads((folder / "run.json").read_text())["status"], "aborted")
+        for mode in ("restore", "reload"):          # the mode is always explicit; both behave the same here
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d, \
+                    mock.patch.object(orchestrate, "docker_desktop_status", return_value={"closed": True, "method": "stub"}), \
+                    mock.patch.object(orchestrate, "wait_ready", _must_not_run("wait_ready", calls), create=True), \
+                    mock.patch.object(orchestrate, "open_store", _must_not_run("open_store", calls)), \
+                    mock.patch.object(orchestrate, "open_session", _must_not_run("open_session", calls)):
+                folder, rec = orchestrate.execute_run(engine="postgres", cfg=CFG, workload="C", rep=1, n_measured=200,
+                                                      n_warmup=1000, kind="validation", warmup_mode=mode,
+                                                      results_base=Path(d), docker=failing,
+                                                      env_file="/nonexistent/.env")
+                self.assertEqual(rec["status"], "aborted")
+                self.assertEqual(rec["warmup_mode"], mode)
+                self.assertIn("docker info failed", rec["abort_reason"])
+                self.assertTrue(verify_checksums(folder))
+                self.assertEqual(json.loads((folder / "run.json").read_text())["status"], "aborted")
         self.assertEqual(calls, [])
 
     def test_run_cell_order_and_extra_kept_for_both_engines(self):

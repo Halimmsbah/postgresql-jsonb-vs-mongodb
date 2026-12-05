@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -16,6 +17,7 @@ from bench.e1.planning import (  # noqa: E402
     ENGINE_ORDER, approve_calibration, approved_counts, calibrated_counts, cell_plan, engine_order,
     load_calibration, record_calibration,
 )
+from bench.e1 import q9  # noqa: E402
 
 
 class TestCalibrationFormula(unittest.TestCase):
@@ -37,10 +39,23 @@ class TestCalibrationFormula(unittest.TestCase):
                 calibrated_counts(bad)
 
 
-class TestApproval(unittest.TestCase):
+class _ApprovalBase:
+    """Calibration approval mechanics. Runs once per warm-up mode (no mode is assumed);
+    each case uses a temporary Q9 resolution for MODE (bench.e1.q9 is redirected to a
+    temporary repository root, so nothing in the real repository is read or written)."""
+    MODE = ""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.path = Path(self.tmp.name) / "e1_calibration.json"
+        root = Path(self.tmp.name)
+        self.path = root / "e1_calibration.json"
+        for target, value in ((q9, "ROOT"), (q9, "Q9_FILE")):
+            patcher = mock.patch.object(target, value, root if value == "ROOT" else root / "q9.json")
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        (root / "docs" / "decisions").mkdir(parents=True)
+        (root / "docs" / "decisions" / "q9.md").write_text(f"Q9 resolution: {self.MODE}\n")
+        q9.record_resolution(self.MODE, "Researcher", "docs/decisions/q9.md")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -48,18 +63,19 @@ class TestApproval(unittest.TestCase):
     def _record_all(self):
         for w in ("C", "B", "A"):
             record_calibration(w, {"n": 2000, "w": 1000}, {"postgres": 500.0, "mongo": 700.0},
-                               {"postgres": "r1", "mongo": "r2"}, path=self.path)
+                               {"postgres": "r1", "mongo": "r2"}, path=self.path, warmup_mode=self.MODE)
 
     def test_measured_runs_need_approval(self):
         self._record_all()
         with self.assertRaises(PermissionError):
-            approved_counts("A", path=self.path)
+            approved_counts("A", self.MODE, path=self.path)
         approve_calibration("Researcher", path=self.path)
-        c = approved_counts("A", path=self.path)
-        self.assertEqual((c["N_w"], c["W"], c["approved_by"]), (33000, 3300, "Researcher"))
+        c = approved_counts("A", self.MODE, path=self.path)
+        self.assertEqual((c["N_w"], c["W"], c["approved_by"], c["warmup_mode"]), (33000, 3300, "Researcher", self.MODE))
 
     def test_cannot_approve_incomplete(self):
-        record_calibration("C", {"n": 2000}, {"postgres": 500.0, "mongo": 700.0}, {}, path=self.path)
+        record_calibration("C", {"n": 2000}, {"postgres": 500.0, "mongo": 700.0}, {}, path=self.path,
+                           warmup_mode=self.MODE)
         with self.assertRaises(ValueError):
             approve_calibration("Researcher", path=self.path)
 
@@ -70,13 +86,22 @@ class TestApproval(unittest.TestCase):
         data["workloads"]["A"]["N_w"] = 20
         self.path.write_text(json.dumps(data))
         with self.assertRaises(PermissionError):
-            approved_counts("A", path=self.path)
+            approved_counts("A", self.MODE, path=self.path)
 
     def test_recalibration_clears_approval(self):
         self._record_all()
         approve_calibration("Researcher", path=self.path)
-        record_calibration("B", {"n": 2000}, {"postgres": 400.0, "mongo": 700.0}, {}, path=self.path)
+        record_calibration("B", {"n": 2000}, {"postgres": 400.0, "mongo": 700.0}, {}, path=self.path,
+                           warmup_mode=self.MODE)
         self.assertIsNone(load_calibration(self.path)["approval"])
+
+
+class TestApprovalRestore(_ApprovalBase, unittest.TestCase):
+    MODE = "restore"
+
+
+class TestApprovalReload(_ApprovalBase, unittest.TestCase):
+    MODE = "reload"
 
 
 class TestOrder(unittest.TestCase):

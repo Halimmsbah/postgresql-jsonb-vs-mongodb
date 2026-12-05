@@ -11,8 +11,11 @@ Before any database connection the class verifies the DBResearch Docker identity
 Docker Desktop is closed (or attested) and that exactly the selected engine runs; a failure is an
 ERROR and nothing touches a database. They load only the E1 target e1test_s1kb_d1 (1,000
 documents; plus its row/document in benchmark_metadata) and read, never modify,
-benchmark_documents and m2test_d3_plan. They run tiny validation pilots; no timing they
-produce is a result.
+benchmark_documents and m2test_d3_plan. They check the E1 database layer only (target reload
+and validation, session semantics, protected objects); they execute no workload (A, B or C),
+select no warm-up mode and never switch containers. Workload execution is E1 functional
+validation, a separate procedure (`python -m bench.e1 validate-pilot ... --workload <W>
+--warmup-mode <MODE>`, explicit values, separate approval); see docs/M3_E1_implementation.md.
 """
 from __future__ import annotations
 
@@ -102,52 +105,6 @@ class _Base:
                 store.close()
         return out
 
-    def _run(self, workload, mode, n=200):
-        from bench.e1.orchestrate import execute_run
-        return execute_run(engine=self.engine, cfg=CFG, workload=workload, rep=1, n_measured=n,
-                           n_warmup=1000, kind="validation", warmup_mode=mode, manage_containers=False,
-                           attest_docker_desktop_closed=self.attest, results_base=Path(self.tmp.name),
-                           extra={"purpose": "integration test"})
-
-    def _assert_ok(self, rec):
-        self.assertIn(rec["status"], ("accepted", "flagged"), rec.get("abort_reason") or rec.get("failures"))
-        self.assertEqual(rec["failures"], [])
-        for key in ("updates", "sampled_reads", "final_state"):
-            self.assertTrue(rec["post_checks"][key]["passed"], key)
-        self.assertTrue(rec["post_checks"]["transaction_idle"])
-        self.assertTrue(rec["dataset_validation"]["passed"])
-        ps = rec["physical_summary"]
-        self.assertEqual(sorted(ps["points"]), ["after", "after_load", "after_warmup", "before"])
-        if self.engine == "postgres":
-            self.assertIn("overlapped_measurement", ps["autovacuum"])
-            self.assertIsInstance(ps["points"]["after"]["n_dead_tup"], int)
-            self.assertIsInstance(ps["points"]["after"]["toast_total_bytes"], int)
-        else:
-            self.assertIsInstance(ps["points"]["after"]["storageSize"], int)
-        if self.engine == "postgres":
-            self.assertEqual(rec["engine_settings"]["verified"],
-                             {"synchronous_commit": "on", "fsync": "on", "full_page_writes": "on",
-                              "max_parallel_workers_per_gather": "0"})
-        else:
-            self.assertEqual(rec["engine_settings"]["write_concern"], {"w": 1, "j": True})
-            self.assertEqual(rec["dataset_validation"]["load"]["write_concern"], {"w": 1, "j": True})
-
-    def test_workload_a_restore(self):
-        folder, rec = self._run("A", "restore")
-        self._assert_ok(rec)
-        self.assertTrue(rec["warmup_state"]["passed"])
-        self.assertTrue((folder / "SHA256SUMS").exists())
-
-    def test_workload_b_reload_control(self):
-        folder, rec = self._run("B", "reload")
-        self._assert_ok(rec)
-        self.assertEqual(rec["warmup_state"]["mode"], "reload")
-
-    def test_workload_c(self):
-        folder, rec = self._run("C", "restore")
-        self._assert_ok(rec)
-        self.assertEqual(rec["statistics"]["updates"], 0)
-
     def test_session_semantics(self):
         from bench.e1.orchestrate import open_session, open_store, reload_and_validate
         from bench.e1.schedule import Op
@@ -170,8 +127,17 @@ class _Base:
         finally:
             store.close()
 
+    def test_target_reload_and_validation(self):
+        from bench.e1.orchestrate import open_store, reload_and_validate
+        from bench.e1.targets import e1_target
+        store = open_store(self.engine, e1_target(CFG.size_kb, CFG.depth))
+        try:
+            self.assertTrue(reload_and_validate(store, CFG)["passed"])
+        finally:
+            store.close()
+
     def test_protected_objects_untouched(self):
-        self._run("C", "restore")
+        self.test_target_reload_and_validation()
         self.assertEqual(self._protected_snapshot(), self.protected_before)
 
 

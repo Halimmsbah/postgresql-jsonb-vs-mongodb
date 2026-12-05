@@ -11,6 +11,11 @@ The same N_w and W are then used for both engines and all configurations of that
 workload. Calibration numbers are not experimental results. Measured runs refuse to
 start until config/e1_calibration.json is explicitly approved.
 
+Warm-up mode (Q9, unresolved): every calibration entry records the --warmup-mode it was run
+with. Approval requires an approved Q9 resolution (bench.e1.q9) and every workload calibrated
+in the resolved mode; the approval records that mode. approved_counts() refuses a run whose
+mode differs. Calibration approval alone therefore never authorizes a measured run.
+
 Engine order (approved Q4): three repetitions, counterbalanced alternating order
 rep 1 PostgreSQL -> MongoDB, rep 2 MongoDB -> PostgreSQL, rep 3 PostgreSQL -> MongoDB.
 (This is a three-repetition alternating order, not a four-run ABBA design.)
@@ -24,6 +29,7 @@ import random
 import time
 from pathlib import Path
 
+from .q9 import check_mode, resolution_state
 from .schedule import BLOCK, WORKLOADS, round_up, warmup_count
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,12 +86,14 @@ def save_calibration(data: dict, path: Path | None = None) -> Path:
 
 
 def record_calibration(workload: str, provisional: dict, rates: dict[str, float], run_ids: dict[str, str],
-                       path: Path | None = None) -> dict:
-    """Store a workload's calibration result. Any change invalidates a previous approval."""
+                       path: Path | None = None, *, warmup_mode: str) -> dict:
+    """Store a workload's calibration result and the warm-up mode it was measured with.
+    Any change invalidates a previous approval."""
     if workload not in WORKLOADS:
         raise ValueError(f"unknown workload {workload!r}")
+    check_mode(warmup_mode)
     data = load_calibration(path)
-    data["workloads"][workload] = {**calibrated_counts(rates), "rates_ops_s": rates,
+    data["workloads"][workload] = {**calibrated_counts(rates), "warmup_mode": warmup_mode, "rates_ops_s": rates,
                                    "provisional": provisional, "calibration_runs": run_ids,
                                    "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                                    "note": "calibration only - not an experimental result"}
@@ -94,21 +102,35 @@ def record_calibration(workload: str, provisional: dict, rates: dict[str, float]
     return data["workloads"][workload]
 
 
-def approve_calibration(approved_by: str, path: Path | None = None) -> dict:
+def approve_calibration(approved_by: str, path: Path | None = None, q9_path: Path | None = None) -> dict:
+    """Approve all three workloads. Requires an approved Q9 resolution and every workload
+    calibrated in the resolved warm-up mode."""
     data = load_calibration(path)
     missing = [w for w in WORKLOADS if w not in data["workloads"]]
     if missing:
         raise ValueError(f"cannot approve: workloads without calibration: {missing}")
     if not approved_by.strip():
         raise ValueError("approved_by must name the approver")
+    mode = resolution_state(q9_path)["mode"]          # raises Q9Unresolved (PermissionError)
+    wrong = {w: data["workloads"][w].get("warmup_mode") for w in WORKLOADS
+             if data["workloads"][w].get("warmup_mode") != mode}
+    if wrong:
+        raise PermissionError(f"cannot approve: Q9 is resolved as {mode!r}, but these workloads were calibrated "
+                              f"with another or no warm-up mode: {wrong}; recalibrate them with --warmup-mode {mode}")
     data["approval"] = {"approved_by": approved_by.strip(), "approved_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                        "content_sha256": _file_digest(data)}
+                        "warmup_mode": mode, "content_sha256": _file_digest(data)}
     save_calibration(data, path)
     return data
 
 
-def approved_counts(workload: str, path: Path | None = None) -> dict:
-    """N_w and W for a measured run; refuses unless the calibration is approved and unmodified."""
+def approved_counts(workload: str, warmup_mode: str, path: Path | None = None, q9_path: Path | None = None) -> dict:
+    """N_w and W for a measured run. Refuses unless Q9 is resolved as ``warmup_mode`` (bench.e1.q9)
+    and the calibration is approved, unmodified, and was approved and measured in that mode."""
+    check_mode(warmup_mode)
+    q9 = resolution_state(q9_path)                    # raises Q9Unresolved (PermissionError)
+    if q9["mode"] != warmup_mode:
+        raise PermissionError(f"Q9 is resolved as {q9['mode']!r}; a measured run with --warmup-mode "
+                              f"{warmup_mode} is not allowed")
     data = load_calibration(path)
     appr = data.get("approval")
     if not appr:
@@ -118,8 +140,12 @@ def approved_counts(workload: str, path: Path | None = None) -> dict:
     if workload not in data["workloads"]:
         raise ValueError(f"no calibration for workload {workload!r}")
     w = data["workloads"][workload]
-    return {"N_w": w["N_w"], "W": w["W"], "calibration_sha256": appr["content_sha256"],
-            "approved_by": appr["approved_by"], "approved_at": appr["approved_at"]}
+    if appr.get("warmup_mode") != warmup_mode or w.get("warmup_mode") != warmup_mode:
+        raise PermissionError(f"calibration was not approved for --warmup-mode {warmup_mode} "
+                              f"(approval: {appr.get('warmup_mode')!r}, workload {workload}: {w.get('warmup_mode')!r})")
+    return {"N_w": w["N_w"], "W": w["W"], "warmup_mode": warmup_mode, "calibration_sha256": appr["content_sha256"],
+            "approved_by": appr["approved_by"], "approved_at": appr["approved_at"],
+            "q9_resolution": {k: q9[k] for k in ("mode", "approved_by", "approved_at", "decision_record", "sha256")}}
 
 
 def cell_plan(seed: int, sizes=SIZES, depths=DEPTHS, workloads=tuple(WORKLOADS)) -> dict:
