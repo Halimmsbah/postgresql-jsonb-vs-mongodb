@@ -12,12 +12,16 @@ An experimental evaluation of the impact of document size, nesting depth, indexi
 
 | Milestone | Status |
 |---|---|
-| M1 - Document generator and validation | Complete |
-| M2 - Database loading and benchmark runner | Not started |
-| M3 - Indexing experiments | Not started |
+| M1 - Document generator and validation | Complete (generator v0.2.0) |
+| M2 - Database loading, equivalence and storage inspection | Implemented (`bench/db` v0.1.2); validated locally on PostgreSQL 19.0 and MongoDB 8.0.18 — see `docs/M2_implementation.md` for what is and is not verified |
+| M3 - Benchmark runner and experiments (E1 workloads, E2 index/query, E3 bulk insert) | In progress — specification v1.3 and E1 decision record approved; no calibration, no measured runs |
 | M4 - Workload experiments and analysis | Not started |
 
-**No database benchmark results have been collected yet.** Generator validation is not a database performance benchmark.
+**No database performance results have been collected yet.** M1 generator validation and the M2
+equivalence and storage reports are correctness checks, not performance benchmarks.
+
+The milestone names above predate the M3 specification. M3 is defined by `docs/M3_spec_v1.3.md`
+and includes the workload experiment E1.
 
 ## Environment
 
@@ -62,6 +66,19 @@ Run the largest streaming validation:
     python -m bench.generator validate --size-kb 16 --depth 5 --count 200000
 
 See `docs/M1_generator.md` and `docs/M1_test_report.md` for details.
+
+## M2 - Database layer
+
+Loading, logical equivalence against the generator, and storage inspection for both engines
+(`python -m bench.db …`). M2 measures no time. See `docs/M2_design.md` and
+`docs/M2_implementation.md`. Database integration tests are opt-in (`BENCH_DB_TESTS=postgres|mongo`)
+and use only `m2test_*` objects. The table/collection `m2test_d3_plan` is retained as M2 validation
+evidence and must not be reset or dropped.
+
+## M3 - Benchmark runner
+
+Specification: `docs/M3_spec_v1.3.md`. E1 decisions: `docs/decisions/M3_E1_decisions_Q1-Q10.md`.
+Q9 (warm-up state handling) is unresolved; no calibration or measured run has been approved.
 
 ## Reproducibility
 

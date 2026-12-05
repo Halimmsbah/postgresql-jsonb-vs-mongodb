@@ -111,7 +111,8 @@ must match `[a-z][a-z0-9_]*` before it is quoted (`pg_path_literal`), so no exte
 SQL text. Reason: PostgreSQL uses an expression index only when the query expression equals the index
 expression. With the path as a parameter, the B-tree expression indexes were used under custom plans but
 not under generic prepared plans (Seq Scan); with the literal path they were used under both
-(EXPLAIN evidence on PostgreSQL 16.15 in `docs/experiments/D3/`; to be repeated on PostgreSQL 19).
+(EXPLAIN evidence on PostgreSQL 16.15, repeated on the project's PostgreSQL 19.0 on 2026-12-05 with the
+same result; both in `docs/experiments/D3/`).
 
 **Single source of expressions.** `pg_text_expr()` and `pg_score_expr()` build the expressions used by
 the queries and by `pg_btree_index_expressions()` / `pg_btree_index_ddl()` for the M3 strategies

@@ -6,8 +6,10 @@ Package: `bench/db` v0.1.2 on top of M1 generator v0.2.0 (unchanged). Design: `d
 
 * **Cloud workspace** (Claude's environment; no PostgreSQL, no MongoDB, no psycopg/pymongo): unit tests
   only, reported in "Test report" below.
-* **Local validation on DBResearch** (before D3): PostgreSQL and MongoDB integration tests passed; see
-  "Local validation addendum". **M2 v0.1.2 (D3) has not yet been applied or tested locally.**
+* **Local validation on DBResearch**: PostgreSQL and MongoDB integration tests passed before D3 (see
+  "Local validation addendum"). M2 v0.1.2 (D3) was then verified locally on PostgreSQL 19.0 ("D3 local
+  validation addendum") and validated on both engines with the pilot dataset ("M2 v0.1.2 validation
+  reports" addendum). The MongoDB integration suite has not yet been re-run at v0.1.2.
 
 ## Files
 
@@ -131,9 +133,11 @@ because unindexed queries scan and detoast every document), `--no-boundaries`, `
 
 ## Unresolved methodological concerns
 
-1. **Local verification covers M2 before D3 only.** The PostgreSQL and MongoDB integration tests
+1. **Local verification of v0.1.2 is partial.** The PostgreSQL and MongoDB integration tests
    (driver calls, COPY, server-side cursors, `$bsonSize`, update pipelines, storage reports) passed on
-   DBResearch for the pre-D3 code (see addendum). The v0.1.2 query change must be re-verified there.
+   DBResearch for the pre-D3 code (see addendum). At v0.1.2 the PostgreSQL integration suite (10 tests)
+   passed and both engines validated the pilot dataset; the MongoDB integration suite has not yet been
+   re-run at v0.1.2 (updated 2026-12-05).
 2. **Per-document sizes under updates.** Per-document metrics are explicit about what they measure
    (`DocumentSizeMetric`): PostgreSQL `pg_column_size(doc)` is the stored JSONB value (level
    `stored_value`); MongoDB `$bsonSize` is logical uncompressed BSON (level `logical_bson`), not on-disk
@@ -145,8 +149,10 @@ because unindexed queries scan and detoast every document), `--no-boundaries`, `
 3. **Load method affects M3.** PostgreSQL loads with COPY and MongoDB with ordered `insert_many`. If M3
    measures load or insert performance, the method (COPY vs INSERT, batch size, write concern) is a
    methodological choice to fix in the M3 policy, not inherited silently from M2.
-4. **Write concern / durability.** M2 uses the MongoDB server default; the planned `{w: 1, j: true}` and
-   all memory/cache limits (review items B2, C2, C3, C4, C8) are still open and must be settled before M3.
+4. **Write concern / durability.** M2 loads use the MongoDB server default. For M3 the write concern is
+   fixed by the M3 specification (§2.2) and decision Q6: `{w: 1, j: true}` on the collection handle, recorded
+   in the load metadata; memory and cache settings stay at engine defaults and are recorded per run, not
+   equalized (`docs/M3_spec_v1.3.md`). Review items B2, C2, C3, C4, C8 are addressed there (updated 2026-12-05).
 5. **Metadata objects.** `benchmark_metadata` (table and collection) is created in the research
    databases on first load. It holds only load metadata; `dbStats` totals include it (noted in reports).
 6. **Report retention (C7).** `results/m2/` is not covered by `.gitignore`; reports contain no secrets,
@@ -209,6 +215,9 @@ HEAD `257669e`). They were not produced in Claude's workspace.
 EXPLAIN experiment (`docs/experiments/D3/README.md`), and `validate` for the pilot dataset, and append
 the results here.
 
+> Superseded (2026-12-05): see "D3 local validation addendum" and "M2 v0.1.2 validation reports" below.
+> Still open at v0.1.2: the MongoDB integration suite.
+
 ### v0.1.2 (M3 decision D3: binary text comparison, literal JSON paths)
 
 * `bench/db/queries.py`:
@@ -225,7 +234,8 @@ the results here.
   parameterized path → expression index used with custom plans, **Seq Scan with generic plans**;
   literal path → index used with custom, generic and auto plans; builder-generated SQL and DDL:
   24/24 plans used the expected index (depths 1, 3, 5; P3/P4/P5; custom and generic); the new SQL returned
-  the generator's expected IDs for all 504 queries per depth. Not yet repeated on PostgreSQL 19.
+  the generator's expected IDs for all 504 queries per depth. Not yet repeated on PostgreSQL 19 at the time
+  of this change; the EXPLAIN part was later repeated on PostgreSQL 19.0 ("D3 local validation addendum").
 * `tests/test_queries.py`: exact SQL for Q1/Q2/Q3; query expressions equal index expressions (depths
   1, 3, 5); index DDL; path-literal validation; values never enter the SQL text;
   `COLLATE "C"` only on text path comparisons.
@@ -268,3 +278,34 @@ or throughput measurements. They do not establish that an index is faster.
 
 **Still pending on v0.1.2:** MongoDB integration tests, pilot dataset
 re-validation, and any M3 performance measurements.
+
+> Update (2026-12-05): the pilot dataset was re-validated at v0.1.2 on both engines — see the next
+> addendum. Still pending on v0.1.2: the MongoDB integration suite, and any M3 performance measurement.
+
+### M2 v0.1.2 validation reports (DBResearch, 2026-12-05)
+
+Reports written by `python -m bench.db` v0.1.2 (`m2_version` = `0.1.2`) for dataset
+`s4kb_d3_n20000_seed42` (4 KiB, depth 3, 20,000 documents, seed 42, generator 0.2.0), loaded into the
+test target **`m2test_d3_plan`** (not `benchmark_documents`). The JSON files are kept locally in
+`results/m2/`; they are not committed (retention is a separate review item).
+
+| Report | Engine / server | Result |
+|---|---|---|
+| `postgres_s4kb_d3_n20000_seed42_queries_20261205-175902.json` | PostgreSQL 19.0 | 304 query specs, 504 executions (path and containment forms), 504 matched, 0 mismatches |
+| `mongo_s4kb_d3_n20000_seed42_validation_20261205-194837.json` | MongoDB 8.0.18 | passed: metadata, ids (20,000 BSON int64, 0–19999), content (20,000 compared), index inventory `_id_` only, queries 304/304 |
+| `postgres_s4kb_d3_n20000_seed42_validation_20261205-194951.json` | PostgreSQL 19.0 | passed: metadata, ids (0–19999, distinct), content (20,000 compared), primary key only, queries 504/504 |
+| `compare_s4kb_d3_n20000_seed42_comparison_20261205-195012.json` | both | `equivalent: true`; counts 20,000 / 20,000; full checksum `f26566eb1d19c5ffb3197566fb504ec9ff9836458cfabf87040d5317d0ddeacb`; query-suite digest `68b38fbc515fdee628c868da4df20aac583f99509eebc07cf867a4d36c28f2bc` |
+
+Load metadata: PostgreSQL COPY per batch of 1,000, 2026-12-05 17:56:29–17:56:31 (+0200); MongoDB ordered
+`insert_many` per batch of 1,000 with the server-default write concern, 19:48:04–19:48:06 (+0200).
+
+Read-only inspection of the live databases on 2026-12-05 (no writes): both engines hold `m2test_d3_plan`
+with 20,000 documents (ids 0–19999; MongoDB `_id` all int64, simple collation), primary-key / `_id_`
+indexes only, and one `benchmark_metadata` row/document keyed `m2test_d3_plan` with status `complete`.
+`benchmark_documents` does not exist in either engine: tables and collections are created only by
+`load`, and every load so far used `--target m2test_d3_plan`.
+
+`m2test_d3_plan` is retained permanently as M2 validation evidence and must not be reset, reloaded or
+dropped. Loading `benchmark_documents` is deferred (decision E.8, 2026-12-05).
+
+These are logical-equivalence checks, not performance measurements.
