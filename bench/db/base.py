@@ -15,6 +15,10 @@ from typing import Iterable, Iterator
 DEFAULT_DOCUMENTS = "benchmark_documents"
 METADATA_NAME = "benchmark_metadata"
 TEST_PREFIX = "m2test_"
+E1_TEST_PREFIX = "e1test_"   # M3 experiment E1 targets (bench/e1)
+# Objects that must never be reset even though their prefix would allow it
+# (m2test_d3_plan: the D3 plan-check table kept in the local PostgreSQL 19 database).
+PROTECTED_NAMES = frozenset({"m2test_d3_plan"})
 
 _NAME_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -41,14 +45,16 @@ def validate_name(name: str) -> str:
 
 
 def resettable(name: str) -> bool:
-    """Only the benchmark target and temporary test objects may ever be reset."""
-    return name == DEFAULT_DOCUMENTS or name.startswith(TEST_PREFIX)
+    """Only the benchmark target, temporary M2 test objects and E1 targets may ever be reset."""
+    if name in PROTECTED_NAMES:
+        return False
+    return name == DEFAULT_DOCUMENTS or name.startswith(TEST_PREFIX) or name.startswith(E1_TEST_PREFIX)
 
 
 def check_resettable(name: str) -> None:
     if not resettable(name):
-        raise UnsafeResetError(f"refusing to reset {name!r}: only {DEFAULT_DOCUMENTS!r} or "
-                               f"'{TEST_PREFIX}*' names can be reset")
+        raise UnsafeResetError(f"refusing to reset {name!r}: only {DEFAULT_DOCUMENTS!r}, "
+                               f"'{TEST_PREFIX}*' or '{E1_TEST_PREFIX}*' names can be reset, never {sorted(PROTECTED_NAMES)}")
 
 
 def batched(items: Iterable, size: int) -> Iterator[list]:

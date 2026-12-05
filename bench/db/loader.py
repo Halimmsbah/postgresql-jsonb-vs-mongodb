@@ -84,6 +84,10 @@ def load_dataset(store, cfg: GeneratorConfig, batch_size: int = DEFAULT_BATCH_SI
         "error": None,
         "reset_requested": bool(reset),
     }
+    wc = getattr(store, "write_concern_document", None)
+    if wc is not None:  # only when explicitly configured (M3 E1); M2 metadata is unchanged otherwise
+        meta["write_concern"] = wc
+        meta["method"] = f"insert_many(ordered=True) per batch, explicit write concern {wc}"
     store.write_metadata(meta)
     loaded = 0
     try:

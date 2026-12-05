@@ -14,6 +14,8 @@ __pycache__/
 # Generated datasets and benchmark outputs
 results/datasets/
 results/benchmarks/
+# E1 raw results, calibration runs, validation pilots and verification reports (never commit)
+results/e1/
 results/*.csv
 results/*.json
 results/*.jsonl

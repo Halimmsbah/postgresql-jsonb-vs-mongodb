@@ -50,13 +50,21 @@ def split_mongo_doc(stored: dict) -> tuple[int, dict]:
 class MongoStore(DocumentStore):
     engine = "mongo"
 
-    def __init__(self, settings: MongoSettings, target: str = "benchmark_documents", client=None) -> None:
+    def __init__(self, settings: MongoSettings, target: str = "benchmark_documents", client=None,
+                 write_concern=None) -> None:
+        """``write_concern`` (optional, e.g. WriteConcern(w=1, j=True) for M3 E1) applies to the
+        document and metadata collections. None keeps the M2 behaviour (server default)."""
         super().__init__(target)
         self.settings = settings
         self.client = client if client is not None else connect_mongo(settings)
         self.db = self.client[settings.database]
         self.coll = self.db[self.target]
         self.meta = self.db[METADATA_NAME]
+        self.write_concern_document = None
+        if write_concern is not None:
+            self.coll = self.coll.with_options(write_concern=write_concern)
+            self.meta = self.meta.with_options(write_concern=write_concern)
+            self.write_concern_document = dict(self.coll.write_concern.document)
 
     def info(self) -> StoreInfo:
         build = self.client.admin.command("buildInfo")

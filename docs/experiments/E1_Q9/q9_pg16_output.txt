@@ -1,0 +1,30 @@
+=== size/depth/workload/N_w = 4 3 A 20000
+after load+stabilize | 20000 | 0 | 0 | 0 | 0 | 1220608 | 56811520 | 466944
+after warm-up (1000 updates) | 20000 | 411 | 1000 | 721 | 0 | 1236992 | 59604992 | 466944
+after restore (931 restore updates) | 20000 | 449 | 1931 | 1627 | 0 | 1236992 | 62185472 | 466944
+972 | 20000
+972
+=== size/depth/workload/N_w = 4 3 A 66000
+after load+stabilize | 20000 | 0 | 0 | 0 | 0 | 1220608 | 56811520 | 466944
+after warm-up (3300 updates) | 20000 | 552 | 3300 | 2904 | 0 | 1245184 | 65994752 | 466944
+after restore (2972 restore updates) | 20000 | 582 | 6272 | 5839 | 0 | 1245184 | 74244096 | 466944
+3031 | 20000
+3031
+=== size/depth/workload/N_w = 4 3 B 66000
+after load+stabilize | 20000 | 0 | 0 | 0 | 0 | 1220608 | 56811520 | 466944
+after warm-up (330 updates) | 20000 | 239 | 330 | 167 | 0 | 1228800 | 57729024 | 466944
+after restore (315 restore updates) | 20000 | 272 | 645 | 453 | 0 | 1236992 | 58613760 | 466944
+329 | 20000
+329
+=== size/depth/workload/N_w = 1 3 A 66000
+after load+stabilize | 20000 | 0 | 0 | 0 | 0 | 27459584 | 27500544 | 466944
+after warm-up (3300 updates) | 20000 | 3261 | 3300 | 843 | 0 | 30662656 | 30703616 | 475136
+after restore (2972 restore updates) | 20000 | 5239 | 6272 | 2301 | 0 | 32792576 | 32833536 | 688128
+3031 | 20000
+3031
+=== size/depth/workload/N_w = 16 3 A 66000
+after load+stabilize | 20000 | 0 | 0 | 0 | 0 | 1212416 | 171892736 | 466944
+after warm-up (3300 updates) | 20000 | 540 | 3300 | 2899 | 0 | 1236992 | 200024064 | 466944
+after restore (2972 restore updates) | 20000 | 619 | 6272 | 5816 | 0 | 1236992 | 225370112 | 466944
+3031 | 20000
+3031
