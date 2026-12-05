@@ -9,6 +9,7 @@
   run                  one measured run (engine, configuration, workload, repetition) -> results/e1/raw/
   run-cell             both engines for one repetition in the approved order -> results/e1/raw/
   status               list result folders, their status and checksum state
+  archive              D6: copy complete result folders, with checksum verification, to another filesystem
 
 Measured runs take N_w and W only from the approved calibration file; they cannot be
 given on the command line. Container management (compose stop/start of the two DBResearch
@@ -29,7 +30,8 @@ from .planning import (
     ENGINES, REFERENCE, approve_calibration, approved_counts, calibrated_counts, cell_plan, engine_order,
     load_calibration, record_calibration,
 )
-from .results import RESULTS_DIR, list_runs
+from .archive import archive
+from .results import KINDS, RESULTS_DIR, list_runs
 from .schedule import WORKLOADS, check_count, warmup_count
 
 
@@ -168,6 +170,20 @@ def cmd_status(a) -> int:
     return 0
 
 
+def cmd_archive(a) -> int:
+    out = archive(a.to, kind=a.kind, base=Path(a.results_dir))
+    print(f"archive {out['kind']}: {out['source']} -> {out['destination']}")
+    for rid in out["archived"]:
+        print(f"  archived          {rid}")
+    for rid in out["already_archived"]:
+        print(f"  already archived  {rid}")
+    for f in out["failed"]:
+        print(f"  FAILED            {f['run_id']}: {f['reason']}")
+    print(f"{len(out['archived'])} archived, {len(out['already_archived'])} already archived, "
+          f"{len(out['failed'])} failed; the source was not modified")
+    return 1 if out["failed"] else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m bench.e1", description="M3 experiment E1 (workloads C/B/A)")
     ap.add_argument("--env-file", default=None, help="credentials file (default ./.env); never printed")
@@ -214,6 +230,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("status")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("archive", help="D6: copy complete result folders to a directory on another filesystem")
+    p.add_argument("--to", required=True, help="existing absolute directory outside the WSL disk, e.g. /mnt/d/archive")
+    p.add_argument("--kind", default="raw", choices=list(KINDS))
+    p.set_defaults(func=cmd_archive)
     return ap
 
 

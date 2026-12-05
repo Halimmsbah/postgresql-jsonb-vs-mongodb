@@ -290,3 +290,31 @@ python -m bench.e1 approve-calibration --by "<name>"  # explicit approval
 Before any measured run, the Q9 control (design §8.5) and its decision rule should be approved,
 run on PostgreSQL 19.0 / MongoDB 8.0, and reviewed. Until then the primary warm-up protocol stays
 unresolved: `restore` is the approved default, and `reload` is the control.
+
+## D6 archive command (added after the R2b import, 2026-12-05)
+
+Implements the D6 mechanism of `docs/M3_spec_v1.3.md` §13. Not part of package R2b.
+
+```bash
+python -m bench.e1 archive --to /mnt/<drive>/<archive-dir> [--kind raw|calibration|validation]
+```
+
+* `bench/e1/archive.py`: archives complete folders only (temporary `.<run_id>.partial` folders are
+  ignored). A source folder must contain exactly the files listed in its `SHA256SUMS` plus
+  `SHA256SUMS`, no subdirectory, and every digest must match; otherwise it is reported as failed and
+  not copied.
+* The destination must be an existing absolute directory, outside `results/e1/`, on a different
+  filesystem (`st_dev`) from `results/e1/`. On DBResearch the repository is on the WSL ext4 disk and
+  `/mnt/c` is the Windows drive (9p), so `/mnt/c/...` qualifies; `/tmp` or another path on the WSL
+  disk is refused.
+* Copy to `<dest>/<kind>/.<run_id>.partial`, verify the checksums again at the destination, then rename
+  to `<dest>/<kind>/<run_id>` and make the files read-only where the mount allows it.
+* An identical, verified destination folder is reported as already archived; a different one, or a
+  leftover temporary folder, is a failure and is left as it is. Exit codes: 0 all archived or already
+  archived, 1 some folders failed, 2 refused (bad destination, same filesystem, unknown kind).
+* Nothing in the source is modified, moved or deleted, and nothing at the destination is deleted. The
+  module contains no deletion call; the package scan for destructive Docker commands still passes.
+* Tests: `tests/test_e1_archive.py` (10, temporary directories only): archive and source-unchanged
+  snapshot, idempotence, same-filesystem refusal (real `st_dev`), destination inside results, bad
+  destination and kind, corrupt and unlisted files not copied, existing different destination never
+  overwritten, leftover temporary folder kept, nothing to archive, CLI registration and exit code 2.
