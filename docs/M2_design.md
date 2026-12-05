@@ -1,6 +1,6 @@
 # M2 – Design: Database Loading, Equivalence and Storage Inspection
 
-Status: implemented (bench/db v0.1.1). **M2 measures no time.** No secondary indexes are created.
+Status: implemented (bench/db v0.1.2). **M2 measures no time.** No secondary indexes are created.
 
 ## Module layout
 
@@ -101,11 +101,26 @@ never need to run at the same time.
 
 | | PostgreSQL | MongoDB |
 |---|---|---|
-| Q1 | `doc #>> '{…,category}' = $1` (or `doc @> '{…{"category":…}}'`) | `{"…category": X}` |
-| Q2 | both equalities (or one `@>` with both fields) | `{"…category": X, "…region": Y}` |
-| Q3 | `(doc #> '{…,score}')::numeric >= lo AND … < hi` | `{"…score": {"$gte": lo, "$lt": hi}}` |
+| Q1 | `(doc #>> '{…,category}'::text[]) COLLATE "C" = $1` (or `doc @> $1::jsonb`) | `{"…category": X}` (simple/binary collation) |
+| Q2 | both equalities, each `COLLATE "C"` (or one `@>` with both fields) | `{"…category": X, "…region": Y}` |
+| Q3 | `(doc #> '{…,score}'::text[])::numeric >= $1 AND … < $2` | `{"…score": {"$gte": lo, "$lt": hi}}` |
 
-Q3 never uses `#>>` (text). The boundary ranges `[9000, 11000)`, `[99000, 101000)`, `[999000, 1000000)`
+**Path literal, value parameters (v0.1.2).** The JSON path is embedded in the SQL as a `text[]` literal;
+only the compared values are bind parameters. The path comes only from `field_path()` and every element
+must match `[a-z][a-z0-9_]*` before it is quoted (`pg_path_literal`), so no external input reaches the
+SQL text. Reason: PostgreSQL uses an expression index only when the query expression equals the index
+expression. With the path as a parameter, the B-tree expression indexes were used under custom plans but
+not under generic prepared plans (Seq Scan); with the literal path they were used under both
+(EXPLAIN evidence on PostgreSQL 16.15 in `docs/experiments/D3/`; to be repeated on PostgreSQL 19).
+
+**Single source of expressions.** `pg_text_expr()` and `pg_score_expr()` build the expressions used by
+the queries and by `pg_btree_index_expressions()` / `pg_btree_index_ddl()` for the M3 strategies
+P3 (`category`), P4 (`category`, `region`), P5 (`score`), so query and index expressions are identical by
+construction (unit-tested for depths 1, 3, 5). M2 itself still creates no secondary indexes.
+
+**Binary collation.** Text equalities use `COLLATE "C"` so PostgreSQL compares bytes like MongoDB's
+default simple collation; equality results are unchanged. The same experiment shows a query without
+`COLLATE "C"` does not use the C-collated index. Q3 never uses `#>>` (text). The boundary ranges `[9000, 11000)`, `[99000, 101000)`, `[999000, 1000000)`
 return different rows under string comparison, so a lexicographic implementation fails validation
 (proved by a unit test with a deliberately wrong store).
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import secrets
 import sys
 import unittest
@@ -37,9 +38,11 @@ from bench.db.base import DEFAULT_DOCUMENTS, DatasetExistsError  # noqa: E402
 from bench.db.connections import MongoSettings, PostgresSettings, read_env_file  # noqa: E402
 from bench.db.equivalence import canonical_json, validate_store  # noqa: E402
 from bench.db.loader import load_dataset  # noqa: E402
-from bench.db.queries import Q3_BOUNDARY_RANGES, QuerySpec, build_specs, expected_ids  # noqa: E402
+from bench.db.queries import (  # noqa: E402
+    Q3_BOUNDARY_RANGES, QuerySpec, build_specs, expected_ids, pg_btree_index_ddl, pg_query, qident,
+)
 from bench.db.storage import inspect  # noqa: E402
-from bench.generator import apply_update, dumps, load_config  # noqa: E402
+from bench.generator import apply_update, dumps, load_config, make_params  # noqa: E402
 from bench.generator.bson_size import document_size  # noqa: E402
 
 VALID_MODES = {"postgres", "mongo", "all"}
@@ -220,6 +223,51 @@ class PostgresIntegration(_Base, unittest.TestCase):
         row = self.store._one("SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
                               "WHERE attrelid = %s::regclass AND attname = 'id'", [self.store.target])
         self.assertEqual(row[0], "bigint")
+
+    def test_expression_indexes_used_under_custom_and_generic_plans(self):
+        """D3: the builder's Q1/Q2/Q3 path SQL must match the B-tree expression indexes (P3, P4, P5),
+        one strategy at a time, under plan_cache_mode = force_custom_plan AND force_generic_plan.
+        Index use is read from EXPLAIN (FORMAT JSON); nothing is forced except the plan-cache mode."""
+        from psycopg import sql as psql
+
+        cfg = load_config(size_kb=1, depth=3, count=20_000)
+        s = self._new(f"m2test_{self.tag}_x")
+        load_dataset(s, cfg, batch_size=2000)
+        p = make_params(cfg)
+        specs = {"q1": QuerySpec("q1", (p.q1[0],), "params"),
+                 "q2": QuerySpec("q2", tuple(p.q2[0]), "params"),
+                 "q3": QuerySpec("q3", tuple(p.q3[0]), "params")}
+        for strategy, kinds in (("P3", ["q1"]), ("P4", ["q1", "q2"]), ("P5", ["q3"])):
+            index = f"{s.target}_{strategy.lower()}"
+            s._exec(pg_btree_index_ddl(s.target, index, strategy, cfg.depth))
+            s._exec(f"ANALYZE {qident(s.target)}")
+            try:
+                for kind in kinds:
+                    sql, params = pg_query(s.target, specs[kind], cfg.depth)
+                    n = iter(range(1, 100))
+                    stmt = re.sub(r"%s", lambda _: f"${next(n)}", sql)
+                    for mode in ("force_custom_plan", "force_generic_plan"):
+                        with self.subTest(strategy=strategy, query=kind, mode=mode):
+                            with s.conn.transaction(), s.conn.cursor() as cur:
+                                cur.execute(f"SET LOCAL max_parallel_workers_per_gather = 0")
+                                cur.execute(f"SET LOCAL plan_cache_mode = {mode}")
+                                cur.execute(f"PREPARE m2_d3 AS {stmt}")
+                                try:
+                                    cur.execute(psql.SQL("EXPLAIN (FORMAT JSON) EXECUTE m2_d3({})").format(
+                                        psql.SQL(", ").join(psql.Literal(v) for v in params)))
+                                    plan = cur.fetchone()[0][0]["Plan"]
+                                finally:
+                                    cur.execute("DEALLOCATE m2_d3")
+                            nodes, stack = [], [plan]
+                            while stack:
+                                node = stack.pop()
+                                nodes.append(node)
+                                stack.extend(node.get("Plans", []))
+                            used = {nd.get("Index Name") for nd in nodes if nd.get("Index Name")}
+                            self.assertIn(index, used, f"plan nodes: {[nd['Node Type'] for nd in nodes]}")
+                            self.assertNotIn("Seq Scan", [nd["Node Type"] for nd in nodes])
+            finally:
+                s._exec(f"DROP INDEX {qident(index)}")
 
     def test_containment_and_path_forms_agree(self):
         for spec in build_specs(CFG, include_boundaries=False, limit=5):

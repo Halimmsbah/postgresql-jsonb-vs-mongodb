@@ -15,7 +15,8 @@ from m2_fakes import FakeStore  # noqa: E402
 from bench.db.equivalence import check_queries  # noqa: E402
 from bench.db.loader import load_dataset  # noqa: E402
 from bench.db.queries import (  # noqa: E402
-    Q3_BOUNDARY_RANGES, QuerySpec, build_specs, digest_ids, expected_ids, mongo_filter, pg_query,
+    Q3_BOUNDARY_RANGES, QuerySpec, build_specs, digest_ids, expected_ids, mongo_filter, pg_btree_index_ddl,
+    pg_btree_index_expressions, pg_path_literal, pg_query,
 )
 from bench.generator import field_path, get_path, iter_docs, load_config  # noqa: E402
 
@@ -85,11 +86,12 @@ class TestNumericQ3(unittest.TestCase):
 
     def test_pg_q3_casts_to_numeric_and_never_uses_text_extraction(self):
         sql, params = pg_query("m2test_t", QuerySpec("q3", (99_990, 100_010), "boundary"), 3)
-        self.assertIn("(doc #> %s::text[])::numeric >= %s", sql)
-        self.assertIn("(doc #> %s::text[])::numeric < %s", sql)
+        self.assertEqual(sql, 'SELECT id FROM "m2test_t" WHERE '
+                              "(doc #> '{l2,l3,score}'::text[])::numeric >= %s AND "
+                              "(doc #> '{l2,l3,score}'::text[])::numeric < %s ORDER BY id")
         self.assertNotIn("#>>", sql)
-        self.assertEqual(params, [["l2", "l3", "score"], 99_990, ["l2", "l3", "score"], 100_010])
-        self.assertTrue(all(isinstance(p, int) for p in params[1::2]))
+        self.assertEqual(params, [99_990, 100_010])          # only the bounds are parameters
+        self.assertTrue(all(isinstance(p, int) for p in params))
 
     def test_q3_rejects_non_integer_bounds(self):
         for bad in (("1", "2"), (1.5, 3)):
@@ -113,9 +115,62 @@ class TestNumericQ3(unittest.TestCase):
 class TestBuilders(unittest.TestCase):
     def test_pg_path_form(self):
         sql, params = pg_query("m2test_t", QuerySpec("q2", ("c0001", "r05"), "params"), 3)
-        self.assertEqual(sql, 'SELECT id FROM "m2test_t" WHERE doc #>> %s::text[] = %s AND '
-                              'doc #>> %s::text[] = %s ORDER BY id')
-        self.assertEqual(params, [["l2", "l3", "category"], "c0001", ["l2", "l3", "region"], "r05"])
+        self.assertEqual(sql, 'SELECT id FROM "m2test_t" WHERE '
+                              "(doc #>> '{l2,l3,category}'::text[]) COLLATE \"C\" = %s AND "
+                              "(doc #>> '{l2,l3,region}'::text[]) COLLATE \"C\" = %s ORDER BY id")
+        self.assertEqual(params, ["c0001", "r05"])           # only the values are parameters
+
+    def test_collate_c_only_on_text_path_comparisons(self):
+        q1, _ = pg_query("m2test_t", QuerySpec("q1", ("c0001",), "params"), 3)
+        q2, _ = pg_query("m2test_t", QuerySpec("q2", ("c0001", "r05"), "params"), 3)
+        self.assertEqual(q1.count('COLLATE "C"'), 1)
+        self.assertEqual(q2.count('COLLATE "C"'), 2)
+        for sql, _ in (pg_query("m2test_t", QuerySpec("q3", (1, 2), "params"), 3),
+                       pg_query("m2test_t", QuerySpec("q1", ("c0001",), "params"), 3, form="containment")):
+            self.assertNotIn("COLLATE", sql)   # numeric and jsonb containment comparisons are unaffected
+
+    def test_query_expressions_equal_index_definitions(self):
+        """The query text contains each B-tree index key expression verbatim (all depths)."""
+        for depth in (1, 3, 5):
+            with self.subTest(depth=depth):
+                q1, _ = pg_query("m2test_t", QuerySpec("q1", ("c0001",), "p"), depth)
+                q2, _ = pg_query("m2test_t", QuerySpec("q2", ("c0001", "r05"), "p"), depth)
+                q3, _ = pg_query("m2test_t", QuerySpec("q3", (10, 20), "p"), depth)
+                (p3,) = pg_btree_index_expressions("P3", depth)
+                p4a, p4b = pg_btree_index_expressions("P4", depth)
+                (p5,) = pg_btree_index_expressions("P5", depth)
+                self.assertIn(f"{p3} = %s", q1)
+                self.assertIn(f"{p4a} = %s AND {p4b} = %s", q2)
+                self.assertIn(f"{p5} >= %s AND {p5} < %s", q3)
+                self.assertNotIn("%s::text[]", q1 + q2 + q3)    # path is never a parameter
+                prefix = "{" + ",".join(f"l{k}" for k in range(2, depth + 1))
+                prefix = prefix + "," if depth > 1 else "{"
+                self.assertEqual(p3, f"(doc #>> '{prefix}category}}'::text[]) COLLATE \"C\"")
+                self.assertEqual(p5, f"(doc #> '{prefix}score}}'::text[])::numeric")
+
+    def test_index_ddl(self):
+        self.assertEqual(pg_btree_index_ddl("m2test_t", "m2test_t_p4", "P4", 3),
+                         'CREATE INDEX "m2test_t_p4" ON "m2test_t" ('
+                         "((doc #>> '{l2,l3,category}'::text[]) COLLATE \"C\"), "
+                         "((doc #>> '{l2,l3,region}'::text[]) COLLATE \"C\"))")
+        self.assertEqual(pg_btree_index_ddl("m2test_t", "m2test_t_p5", "P5", 1),
+                         'CREATE INDEX "m2test_t_p5" ON "m2test_t" (((doc #> \'{score}\'::text[])::numeric))')
+        with self.assertRaises(ValueError):
+            pg_btree_index_ddl("m2test_t", "x", "P1", 3)        # GIN strategies are not B-tree expressions
+        with self.assertRaises(ValueError):
+            pg_btree_index_ddl("m2test_t", "Bad-Name", "P3", 3)
+
+    def test_path_literal_accepts_only_generated_identifiers(self):
+        self.assertEqual(pg_path_literal(["l2", "l3", "category"]), "'{l2,l3,category}'::text[]")
+        for bad in ([], ["l2", "x'; DROP TABLE t; --"], ["L2"], ["a b"], ["a,b"], ["{x}"], [""], [5]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pg_path_literal(bad)
+
+    def test_values_never_enter_sql_text(self):
+        evil = "c0001'; DROP TABLE t; --"
+        sql, params = pg_query("m2test_t", QuerySpec("q1", (evil,), "p"), 3)
+        self.assertNotIn("DROP", sql)
+        self.assertEqual(params, [evil])
 
     def test_pg_containment_form(self):
         sql, params = pg_query("m2test_t", QuerySpec("q2", ("c0001", "r05"), "params"), 3, form="containment")

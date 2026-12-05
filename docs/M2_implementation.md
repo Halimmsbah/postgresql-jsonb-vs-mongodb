@@ -1,11 +1,13 @@
 # M2 – Implementation Report and Test Report
 
-Package: `bench/db` v0.1.1 on top of M1 generator v0.2.0 (unchanged). Design: `docs/M2_design.md`.
+Package: `bench/db` v0.1.2 on top of M1 generator v0.2.0 (unchanged). Design: `docs/M2_design.md`.
 
-**Status: implemented and unit-tested in Claude's cloud workspace only.** That workspace has no
-PostgreSQL, no MongoDB and no psycopg/pymongo, so the database code paths have **not** been executed
-against real servers yet. The integration tests (`tests/test_db_integration.py`) are the first real
-check and must be run on DBResearch. No local validation is claimed here.
+**Status:** implemented. Two kinds of test evidence exist and are kept separate:
+
+* **Cloud workspace** (Claude's environment; no PostgreSQL, no MongoDB, no psycopg/pymongo): unit tests
+  only, reported in "Test report" below.
+* **Local validation on DBResearch** (before D3): PostgreSQL and MongoDB integration tests passed; see
+  "Local validation addendum". **M2 v0.1.2 (D3) has not yet been applied or tested locally.**
 
 ## Files
 
@@ -24,6 +26,7 @@ tests/test_storage.py           storage parsers (PostgreSQL and MongoDB fixtures
 tests/test_db_cli.py            CLI compare, missing credentials, argument validation
 tests/test_db_integration.py    opt-in tests against the local containers (m2test_* objects only)
 tests/test_db_integration_optin.py  proves the opt-in suite errors (never skips) once enabled
+docs/experiments/D3/                D3 EXPLAIN experiment (scripts, PostgreSQL 16 outputs, README)
 docs/M2_design.md  docs/M2_implementation.md
 ```
 
@@ -32,25 +35,25 @@ Not changed: M1 code and config, `.env`, `.env.example`, `docker/compose.yaml`, 
 
 ## Test report (cloud workspace, Python 3.13.18, no drivers, no databases)
 
-`python3 -m unittest discover -s tests -v` ends with `Ran 149 tests … OK (skipped=4)`. Those 4 skip
+`python3 -m unittest discover -s tests -v` ends with `Ran 154 tests … OK (skipped=4)`. Those 4 skip
 entries are of two different kinds and must not be added together:
 
-* **2 individual test skips** (counted inside the 149): pymongo is not installed in Claude's workspace.
-* **2 class-level skips** (not counted inside the 149): `setUpClass` of the two integration classes
-  skipped because `BENCH_DB_TESTS` is unset. Their 18 tests were never executed.
+* **2 individual test skips** (counted inside the 154): pymongo is not installed in Claude's workspace.
+* **2 class-level skips** (not counted inside the 154): `setUpClass` of the two integration classes
+  skipped because `BENCH_DB_TESTS` is unset. Their 19 tests were never executed.
 
 | Suite | Tests run | Passed | Skipped (pymongo missing) | Failed / errors |
 |---|---|---|---|---|
 | M1 generator (`test_generator`) | 39 | 38 | 1 | 0 |
-| M2 unit tests (8 modules) | 110 | 109 | 1 | 0 |
-| **Total (= "Ran 149")** | **149** | **147** | **2** | **0** |
+| M2 unit tests (8 modules) | 115 | 114 | 1 | 0 |
+| **Total (= "Ran 154")** | **154** | **152** | **2** | **0** |
 
 | Not run | Skip entries | Tests not executed | Reason |
 |---|---|---|---|
-| M2 integration (`test_db_integration`) | 2 (class-level) | 18 (9 PostgreSQL, 9 MongoDB) | `BENCH_DB_TESTS` unset; no databases in Claude's workspace |
+| M2 integration (`test_db_integration`) | 2 (class-level) | 19 (10 PostgreSQL, 9 MongoDB) | `BENCH_DB_TESTS` unset; no databases in Claude's workspace |
 
-**No real database integration test has been run.** They run only on DBResearch with
-`BENCH_DB_TESTS=postgres` or `mongo`.
+No database integration test can run in Claude's workspace. They run only on DBResearch with
+`BENCH_DB_TESTS=postgres` or `mongo`; the local results are in the addendum below.
 
 All skip entries and reasons:
 
@@ -58,10 +61,10 @@ All skip entries and reasons:
 |---|---|---|---|
 | `test_generator.TestBsonSize.test_matches_pymongo_if_installed` | individual test | pymongo not installed | runs (pymongo in `.venv`) |
 | `test_db_adapters.TestIdMapping.test_real_bson_int64` | individual test | pymongo/bson not installed | runs |
-| `setUpClass (test_db_integration.PostgresIntegration)` | class (9 tests) | not enabled | runs with `BENCH_DB_TESTS=postgres` |
+| `setUpClass (test_db_integration.PostgresIntegration)` | class (10 tests) | not enabled | runs with `BENCH_DB_TESTS=postgres` |
 | `setUpClass (test_db_integration.MongoIntegration)` | class (9 tests) | not enabled | runs with `BENCH_DB_TESTS=mongo` |
 
-Expected local result without `BENCH_DB_TESTS`: `Ran 149 … OK (skipped=2)` (only the two class-level skips).
+Expected local result without `BENCH_DB_TESTS` (v0.1.2): `Ran 154 … OK (skipped=2)` (only the two class-level skips).
 
 ### Integration skip/fail policy (v0.1.1)
 
@@ -128,9 +131,9 @@ because unindexed queries scan and detoast every document), `--no-boundaries`, `
 
 ## Unresolved methodological concerns
 
-1. **Not yet executed against real databases.** Driver calls (psycopg COPY, named cursors,
-   `pg_column_toast_chunk_id`, `$collStats`, `$bsonSize`, update pipelines) follow the documented APIs
-   but are unverified until the integration tests run on DBResearch.
+1. **Local verification covers M2 before D3 only.** The PostgreSQL and MongoDB integration tests
+   (driver calls, COPY, server-side cursors, `$bsonSize`, update pipelines, storage reports) passed on
+   DBResearch for the pre-D3 code (see addendum). The v0.1.2 query change must be re-verified there.
 2. **Per-document sizes under updates.** Per-document metrics are explicit about what they measure
    (`DocumentSizeMetric`): PostgreSQL `pg_column_size(doc)` is the stored JSONB value (level
    `stored_value`); MongoDB `$bsonSize` is logical uncompressed BSON (level `logical_bson`), not on-disk
@@ -186,4 +189,82 @@ M1 files, Docker Compose, `.env`, `.env.example`, requirements.
   ERROR, no skip, the object name, the drop error, the setup error and the chained-cause traceback) and
   `test_teardown_cleanup_failure_is_an_error`.
 * Test report wording: individual (pymongo) skips and class-level (integration) skips are now listed
-  separately. No application code changed, so `bench.db.__version__` stays 0.1.1.
+  separately. No application code changed in this follow-up, so the package version was not changed
+  at that point (it became 0.1.2 with D3, below).
+
+## Local validation addendum (DBResearch)
+
+Results reported from runs on the local DBResearch WSL distribution, against the isolated Docker Engine
+environment (PostgreSQL 19.0, MongoDB 8.0.18), with **M2 before D3** (v0.1.1-fix code, repository
+HEAD `257669e`). They were not produced in Claude's workspace.
+
+| Check | Result |
+|---|---|
+| `BENCH_DB_TESTS=postgres python -m unittest tests.test_db_integration -v` | PostgreSQL integration: **9 tests passed** |
+| `BENCH_DB_TESTS=mongo python -m unittest tests.test_db_integration -v` | MongoDB integration: **9 tests passed** |
+| `python -m unittest discover -s tests -v` (opt-in disabled) | `Ran 149` tests, `skipped=2`; the 2 skip entries are the two integration classes (opt-in disabled) |
+
+**Not yet verified locally:** M2 v0.1.2 (D3). After applying it, re-run the unit suite (expected
+`Ran 154 … OK (skipped=2)`), both integration suites (PostgreSQL now 10 tests, MongoDB 9), the D3
+EXPLAIN experiment (`docs/experiments/D3/README.md`), and `validate` for the pilot dataset, and append
+the results here.
+
+### v0.1.2 (M3 decision D3: binary text comparison, literal JSON paths)
+
+* `bench/db/queries.py`:
+  * PostgreSQL Q1/Q2 path form: `(doc #>> '{…}'::text[]) COLLATE "C" = %s`
+    (was `doc #>> %s::text[] = %s`). Equality results are unchanged; the comparison is binary.
+  * The JSON path is now an embedded, validated `text[]` literal in Q1, Q2 **and Q3**; only values are
+    parameters (Q1/Q2: category/region; Q3: the integer bounds). Q3 keeps its numeric semantics
+    (`(doc #> '{…,score}'::text[])::numeric >= %s AND … < %s`); only the path changed from a parameter to
+    a literal, for the same index-matching reason as Q1/Q2.
+  * New helpers: `pg_path_literal`, `pg_text_expr`, `pg_score_expr`, `pg_btree_index_expressions`,
+    `pg_btree_index_ddl` (M3 strategies P3, P4, P5; not executed by M2).
+  * Containment form (`doc @> %s::jsonb`) unchanged.
+* Evidence (`docs/experiments/D3/`, PostgreSQL 16.15 in Claude's sandbox, TEMP tables, 20,000 rows):
+  parameterized path → expression index used with custom plans, **Seq Scan with generic plans**;
+  literal path → index used with custom, generic and auto plans; builder-generated SQL and DDL:
+  24/24 plans used the expected index (depths 1, 3, 5; P3/P4/P5; custom and generic); the new SQL returned
+  the generator's expected IDs for all 504 queries per depth. Not yet repeated on PostgreSQL 19.
+* `tests/test_queries.py`: exact SQL for Q1/Q2/Q3; query expressions equal index expressions (depths
+  1, 3, 5); index DDL; path-literal validation; values never enter the SQL text;
+  `COLLATE "C"` only on text path comparisons.
+* `tests/test_db_integration.py`: new opt-in PostgreSQL test
+  `test_expression_indexes_used_under_custom_and_generic_plans` (EXPLAIN FORMAT JSON through psycopg;
+  one strategy at a time; asserts the expected index and no Seq Scan). PostgreSQL integration now has 10 tests.
+* Versions: `bench.db.__version__` and report `m2_version` = 0.1.2. Validation reports made with
+  0.1.1 must be regenerated: run the PostgreSQL integration tests and `validate` again.
+* MongoDB: unchanged (default simple collation). The M3 runner verifies the collection and indexes
+  have no non-simple collation.
+
+### D3 local validation addendum — PostgreSQL 19 (2026-12-05)
+
+This addendum supersedes the earlier statement that D3 had not yet been
+verified locally. Results below were produced on the isolated DBResearch
+environment using PostgreSQL 19.0 (Debian 19.0-2.pgdg12+1), not Claude's
+workspace.
+
+| Check | Result |
+|---|---|
+| `python -m unittest discover -s tests -v` | **152 tests passed (154 run)**, 2 skipped (the two opt-in integration classes); 34.271 seconds |
+| `BENCH_DB_TESTS=postgres python -m unittest tests.test_db_integration -v` | **10 PostgreSQL integration tests passed**, MongoDB class skipped; 3.973 seconds |
+| Builder EXPLAIN, depths 1, 3, 5; P3/P4/P5; custom and generic plans | **24/24 plans used the expected index**, with no Seq Scan |
+| Parameterized JSON paths under forced generic plans | Seq Scan for Q1, Q2 and Q3 |
+| Literal JSON paths under forced generic plans | Expected indexes used |
+| Literal path without `COLLATE "C"` against C-collated index | Seq Scan under both custom and generic plans |
+
+The builder experiment used 20,000 generated documents per depth and the
+project query/index builders. Raw output:
+- `docs/experiments/D3/d3_builder_explain_pg19_output.txt`
+- `docs/experiments/D3/param_vs_literal_explain_pg19_output.txt`
+
+The hand-written parameter-versus-literal experiment also confirmed that
+the database default collation is `en_US.utf8`. The results support keeping
+validated literal JSON paths and explicit `COLLATE "C"` in text path
+comparisons. Query values remain bound parameters.
+
+These are query-plan correctness and index-eligibility results, not latency
+or throughput measurements. They do not establish that an index is faster.
+
+**Still pending on v0.1.2:** MongoDB integration tests, pilot dataset
+re-validation, and any M3 performance measurements.

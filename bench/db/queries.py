@@ -6,13 +6,23 @@ Semantics (identical in both systems):
     Q3  score >= lo AND score < hi            (numeric comparison, half-open)
 
 PostgreSQL forms
-    path         Q1/Q2: ``doc #>> '{l2,l3,category}' = 'c0001'`` (text extraction of a string value)
-                 Q3   : ``(doc #> '{l2,l3,score}')::numeric >= lo AND ... < hi``
+    path         Q1/Q2: ``(doc #>> '{l2,l3,category}'::text[]) COLLATE "C" = $1`` (text extraction of a
+                        string value, compared with the binary "C" collation like MongoDB's simple
+                        collation)
+                 Q3   : ``(doc #> '{l2,l3,score}'::text[])::numeric >= $1 AND ... < $2``
                         The jsonb value is cast to numeric, so the comparison is numeric.
                         ``doc #>> path`` would return TEXT and compare lexicographically
                         ('99995' > '100010'), which is wrong; it is never used for Q3.
     containment  Q1/Q2 only: ``doc @> '{"l2":{"l3":{"category":"c0001"}}}'`` (the form GIN
                  indexes support). Q3 has no containment form.
+
+    The JSON path is embedded as a SQL literal, never passed as a parameter. PostgreSQL uses an
+    expression index only when the query expression equals the index expression; a parameter ($1) is
+    not equal to a constant path, so with a parameterized path the index is used under custom plans
+    but not under generic prepared plans (verified with EXPLAIN, docs/experiments/D3). The path comes
+    only from field_path() and every element is validated before it is quoted; comparison values
+    (category, region, score bounds) are always bind parameters. pg_text_expr() and pg_score_expr()
+    are the single source of the expressions used by both the queries and the M3 index definitions.
 MongoDB
     Q1 ``{"l2.l3.category": X}``; Q2 adds region; Q3 ``{"l2.l3.score": {"$gte": lo, "$lt": hi}}``
     with integer bounds (numeric comparison on the stored int32 values).
@@ -24,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 
 from bench.generator import field_path, get_path, iter_docs, make_params
@@ -98,6 +109,48 @@ def pg_path(depth: int, field: str) -> list[str]:
     return field_path(depth, field).split(".")
 
 
+_PATH_ELEMENT_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+
+
+def pg_path_literal(path: list[str]) -> str:
+    """Quote an internally generated JSON path as a text[] literal, e.g. '{l2,l3,category}'::text[].
+
+    Only simple lowercase identifiers are accepted, so the literal needs no escaping and no
+    arbitrary input can reach the SQL text.
+    """
+    if not path or not all(isinstance(e, str) and _PATH_ELEMENT_RE.match(e) for e in path):
+        raise ValueError(f"invalid JSON path {path!r}")
+    return "'{" + ",".join(path) + "}'::text[]"
+
+
+def pg_text_expr(depth: int, field: str) -> str:
+    """Text extraction with binary collation: (doc #>> '{...}'::text[]) COLLATE "C"."""
+    return f'(doc #>> {pg_path_literal(pg_path(depth, field))}) COLLATE "C"'
+
+
+def pg_score_expr(depth: int) -> str:
+    """Numeric score: (doc #> '{...}'::text[])::numeric."""
+    return f"(doc #> {pg_path_literal(pg_path(depth, 'score'))})::numeric"
+
+
+# M3 B-tree expression index strategies (P3-P5). Each entry is the list of index key expressions;
+# CREATE INDEX wraps each in parentheses. They are built from the same functions as the queries.
+def pg_btree_index_expressions(strategy: str, depth: int) -> list[str]:
+    if strategy == "P3":
+        return [pg_text_expr(depth, "category")]
+    if strategy == "P4":
+        return [pg_text_expr(depth, "category"), pg_text_expr(depth, "region")]
+    if strategy == "P5":
+        return [pg_score_expr(depth)]
+    raise ValueError(f"unknown B-tree strategy {strategy!r}")
+
+
+def pg_btree_index_ddl(table: str, index_name: str, strategy: str, depth: int) -> str:
+    """CREATE INDEX statement for a B-tree expression strategy (used by M3; not executed in M2)."""
+    cols = ", ".join(f"({e})" for e in pg_btree_index_expressions(strategy, depth))
+    return f"CREATE INDEX {qident(index_name)} ON {qident(table)} ({cols})"
+
+
 def _nested(path: list[str], value) -> dict:
     node: dict = {path[-1]: value}
     for key in reversed(path[:-1]):
@@ -114,18 +167,16 @@ def pg_query(table: str, spec: QuerySpec, depth: int, form: str = "path") -> tup
         lo, hi = spec.param
         if not (isinstance(lo, int) and isinstance(hi, int)):
             raise TypeError("Q3 bounds must be integers")
-        path = pg_path(depth, "score")
-        sql = (f"SELECT id FROM {t} WHERE (doc #> %s::text[])::numeric >= %s "
-               f"AND (doc #> %s::text[])::numeric < %s ORDER BY id")
-        return sql, [path, lo, path, hi]
+        e = pg_score_expr(depth)
+        return f"SELECT id FROM {t} WHERE {e} >= %s AND {e} < %s ORDER BY id", [lo, hi]
     fields = ("category",) if spec.kind == "q1" else ("category", "region")
     if spec.kind not in ("q1", "q2"):
         raise ValueError(f"unknown query kind {spec.kind!r}")
     if form == "path":
         conds, params = [], []
         for f, v in zip(fields, spec.param):
-            conds.append("doc #>> %s::text[] = %s")
-            params += [pg_path(depth, f), v]
+            conds.append(f"{pg_text_expr(depth, f)} = %s")  # literal path, value is a parameter (D3)
+            params.append(v)
         return f"SELECT id FROM {t} WHERE " + " AND ".join(conds) + " ORDER BY id", params
     if form == "containment":
         body: dict = {}

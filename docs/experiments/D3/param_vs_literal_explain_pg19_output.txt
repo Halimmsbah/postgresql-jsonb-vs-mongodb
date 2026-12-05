@@ -1,0 +1,218 @@
+Pager usage is off.
+                                                          version
+----------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 19.0 (Debian 19.0-2.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+(1 row)
+
+SET
+CREATE TABLE
+INSERT 0 20000
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ANALYZE
+PREPARE
+PREPARE
+PREPARE
+PREPARE
+PREPARE
+PREPARE
+===== plan_cache_mode = force_custom_plan =====
+SET
+                                        QUERY PLAN
+------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text)
+         ->  Bitmap Index Scan on d3_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text)
+(6 rows)
+
+                                                                     QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p4 on d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text) AND (((doc #>> '{l2,l3,region}'::text[]))::text = 'r01'::text))
+(4 rows)
+
+                                                                          QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p5 on d3_explain
+         Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= '50000'::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < '51000'::numeric))
+(4 rows)
+
+                                        QUERY PLAN
+------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text)
+         ->  Bitmap Index Scan on d3_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text)
+(6 rows)
+
+                                                                     QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p4 on d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text) AND (((doc #>> '{l2,l3,region}'::text[]))::text = 'r01'::text))
+(4 rows)
+
+                                                                          QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p5 on d3_explain
+         Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= '50000'::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < '51000'::numeric))
+(4 rows)
+
+===== plan_cache_mode = force_generic_plan =====
+SET
+                 QUERY PLAN
+---------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Seq Scan on d3_explain
+         Filter: (((doc #>> $1))::text = $2)
+(4 rows)
+
+                                  QUERY PLAN
+-------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Seq Scan on d3_explain
+         Filter: ((((doc #>> $1))::text = $2) AND (((doc #>> $3))::text = $4))
+(4 rows)
+
+                                                QUERY PLAN
+----------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Seq Scan on d3_explain
+         Filter: ((((doc #> $1))::numeric >= ($2)::numeric) AND (((doc #> $3))::numeric < ($4)::numeric))
+(4 rows)
+
+                                  QUERY PLAN
+-------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on d3_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+(6 rows)
+
+                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p4 on d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = $1) AND (((doc #>> '{l2,l3,region}'::text[]))::text = $2))
+(4 rows)
+
+                                                                       QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p5 on d3_explain
+         Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= ($1)::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < ($2)::numeric))
+(4 rows)
+
+===== plan_cache_mode = auto (default): 6 executions each, then EXPLAIN (what psycopg sees after prepare_threshold) =====
+SET
+                                        QUERY PLAN
+------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text)
+         ->  Bitmap Index Scan on d3_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text)
+(6 rows)
+
+                                                                     QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p4 on d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = 'c0001'::text) AND (((doc #>> '{l2,l3,region}'::text[]))::text = 'r01'::text))
+(4 rows)
+
+                                                                          QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p5 on d3_explain
+         Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= '50000'::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < '51000'::numeric))
+(4 rows)
+
+                                  QUERY PLAN
+-------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on d3_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+(6 rows)
+
+                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p4 on d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = $1) AND (((doc #>> '{l2,l3,region}'::text[]))::text = $2))
+(4 rows)
+
+                                                                          QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using d3_p5 on d3_explain
+         Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= '50000'::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < '51000'::numeric))
+(4 rows)
+
+===== Only P3 present (P4 dropped): literal-path Q1, generic plan =====
+DROP INDEX
+SET
+                                  QUERY PLAN
+-------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on d3_p3
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+(6 rows)
+
+===== Literal path WITHOUT COLLATE "C" (default collation) against the C-collated index, generic and custom =====
+PREPARE
+                         QUERY PLAN
+-------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Seq Scan on d3_explain
+         Filter: ((doc #>> '{l2,l3,category}'::text[]) = $1)
+(4 rows)
+
+SET
+                               QUERY PLAN
+------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Seq Scan on d3_explain
+         Filter: ((doc #>> '{l2,l3,category}'::text[]) = 'c0001'::text)
+(4 rows)
+
+ database_default_collation
+----------------------------
+ en_US.utf8
+(1 row)
+
+DEALLOCATE ALL
+DROP TABLE

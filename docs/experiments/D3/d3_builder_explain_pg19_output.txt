@@ -1,0 +1,345 @@
+Pager usage is off.
+                                                          version
+----------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 19.0 (Debian 19.0-2.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+(1 row)
+
+SET
+CREATE TABLE
+COPY 20000
+PREPARE
+PREPARE
+PREPARE
+CREATE INDEX
+ANALYZE
+##### depth=1 strategy=P3 q1 expected_index=m2test_d3_explain_p3 mode=force_custom_plan
+SET
+                                     QUERY PLAN
+------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{category}'::text[]))::text = 'c0797'::text)
+         ->  Bitmap Index Scan on m2test_d3_explain_p3
+               Index Cond: (((doc #>> '{category}'::text[]))::text = 'c0797'::text)
+(6 rows)
+
+##### depth=1 strategy=P3 q1 expected_index=m2test_d3_explain_p3 mode=force_generic_plan
+SET
+                               QUERY PLAN
+-------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on m2test_d3_explain_p3
+               Index Cond: (((doc #>> '{category}'::text[]))::text = $1)
+(6 rows)
+
+DROP INDEX
+CREATE INDEX
+ANALYZE
+##### depth=1 strategy=P4 q1 expected_index=m2test_d3_explain_p4 mode=force_custom_plan
+SET
+                                     QUERY PLAN
+------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{category}'::text[]))::text = 'c0797'::text)
+         ->  Bitmap Index Scan on m2test_d3_explain_p4
+               Index Cond: (((doc #>> '{category}'::text[]))::text = 'c0797'::text)
+(6 rows)
+
+##### depth=1 strategy=P4 q1 expected_index=m2test_d3_explain_p4 mode=force_generic_plan
+SET
+                               QUERY PLAN
+-------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on m2test_d3_explain_p4
+               Index Cond: (((doc #>> '{category}'::text[]))::text = $1)
+(6 rows)
+
+##### depth=1 strategy=P4 q2 expected_index=m2test_d3_explain_p4 mode=force_custom_plan
+SET
+                                                               QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using m2test_d3_explain_p4 on m2test_d3_explain
+         Index Cond: ((((doc #>> '{category}'::text[]))::text = 'c0397'::text) AND (((doc #>> '{region}'::text[]))::text = 'r08'::text))
+(4 rows)
+
+##### depth=1 strategy=P4 q2 expected_index=m2test_d3_explain_p4 mode=force_generic_plan
+SET
+                                                     QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using m2test_d3_explain_p4 on m2test_d3_explain
+         Index Cond: ((((doc #>> '{category}'::text[]))::text = $1) AND (((doc #>> '{region}'::text[]))::text = $2))
+(4 rows)
+
+DROP INDEX
+CREATE INDEX
+ANALYZE
+##### depth=1 strategy=P5 q3 expected_index=m2test_d3_explain_p5 mode=force_custom_plan
+SET
+                                                                        QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: ((((doc #> '{score}'::text[]))::numeric >= '457528'::numeric) AND (((doc #> '{score}'::text[]))::numeric < '458528'::numeric))
+         ->  Bitmap Index Scan on m2test_d3_explain_p5
+               Index Cond: ((((doc #> '{score}'::text[]))::numeric >= '457528'::numeric) AND (((doc #> '{score}'::text[]))::numeric < '458528'::numeric))
+(6 rows)
+
+##### depth=1 strategy=P5 q3 expected_index=m2test_d3_explain_p5 mode=force_generic_plan
+SET
+                                                         QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: ((((doc #> '{score}'::text[]))::numeric >= $1) AND (((doc #> '{score}'::text[]))::numeric < $2))
+         ->  Bitmap Index Scan on m2test_d3_explain_p5
+               Index Cond: ((((doc #> '{score}'::text[]))::numeric >= $1) AND (((doc #> '{score}'::text[]))::numeric < $2))
+(6 rows)
+
+DROP INDEX
+DEALLOCATE ALL
+DROP TABLE
+Pager usage is off.
+                                                          version
+----------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 19.0 (Debian 19.0-2.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+(1 row)
+
+SET
+CREATE TABLE
+COPY 20000
+PREPARE
+PREPARE
+PREPARE
+CREATE INDEX
+ANALYZE
+##### depth=3 strategy=P3 q1 expected_index=m2test_d3_explain_p3 mode=force_custom_plan
+SET
+                                        QUERY PLAN
+------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0797'::text)
+         ->  Bitmap Index Scan on m2test_d3_explain_p3
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0797'::text)
+(6 rows)
+
+##### depth=3 strategy=P3 q1 expected_index=m2test_d3_explain_p3 mode=force_generic_plan
+SET
+                                  QUERY PLAN
+-------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on m2test_d3_explain_p3
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+(6 rows)
+
+DROP INDEX
+CREATE INDEX
+ANALYZE
+##### depth=3 strategy=P4 q1 expected_index=m2test_d3_explain_p4 mode=force_custom_plan
+SET
+                                        QUERY PLAN
+------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0797'::text)
+         ->  Bitmap Index Scan on m2test_d3_explain_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = 'c0797'::text)
+(6 rows)
+
+##### depth=3 strategy=P4 q1 expected_index=m2test_d3_explain_p4 mode=force_generic_plan
+SET
+                                  QUERY PLAN
+-------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on m2test_d3_explain_p4
+               Index Cond: (((doc #>> '{l2,l3,category}'::text[]))::text = $1)
+(6 rows)
+
+##### depth=3 strategy=P4 q2 expected_index=m2test_d3_explain_p4 mode=force_custom_plan
+SET
+                                                                     QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using m2test_d3_explain_p4 on m2test_d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = 'c0397'::text) AND (((doc #>> '{l2,l3,region}'::text[]))::text = 'r08'::text))
+(4 rows)
+
+##### depth=3 strategy=P4 q2 expected_index=m2test_d3_explain_p4 mode=force_generic_plan
+SET
+                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using m2test_d3_explain_p4 on m2test_d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,category}'::text[]))::text = $1) AND (((doc #>> '{l2,l3,region}'::text[]))::text = $2))
+(4 rows)
+
+DROP INDEX
+CREATE INDEX
+ANALYZE
+##### depth=3 strategy=P5 q3 expected_index=m2test_d3_explain_p5 mode=force_custom_plan
+SET
+                                                                              QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= '457528'::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < '458528'::numeric))
+         ->  Bitmap Index Scan on m2test_d3_explain_p5
+               Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= '457528'::numeric) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < '458528'::numeric))
+(6 rows)
+
+##### depth=3 strategy=P5 q3 expected_index=m2test_d3_explain_p5 mode=force_generic_plan
+SET
+                                                               QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= $1) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < $2))
+         ->  Bitmap Index Scan on m2test_d3_explain_p5
+               Index Cond: ((((doc #> '{l2,l3,score}'::text[]))::numeric >= $1) AND (((doc #> '{l2,l3,score}'::text[]))::numeric < $2))
+(6 rows)
+
+DROP INDEX
+DEALLOCATE ALL
+DROP TABLE
+Pager usage is off.
+                                                          version
+----------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 19.0 (Debian 19.0-2.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+(1 row)
+
+SET
+CREATE TABLE
+COPY 20000
+PREPARE
+PREPARE
+PREPARE
+CREATE INDEX
+ANALYZE
+##### depth=5 strategy=P3 q1 expected_index=m2test_d3_explain_p3 mode=force_custom_plan
+SET
+                                           QUERY PLAN
+------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = 'c0797'::text)
+         ->  Bitmap Index Scan on m2test_d3_explain_p3
+               Index Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = 'c0797'::text)
+(6 rows)
+
+##### depth=5 strategy=P3 q1 expected_index=m2test_d3_explain_p3 mode=force_generic_plan
+SET
+                                     QUERY PLAN
+-------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on m2test_d3_explain_p3
+               Index Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = $1)
+(6 rows)
+
+DROP INDEX
+CREATE INDEX
+ANALYZE
+##### depth=5 strategy=P4 q1 expected_index=m2test_d3_explain_p4 mode=force_custom_plan
+SET
+                                           QUERY PLAN
+------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = 'c0797'::text)
+         ->  Bitmap Index Scan on m2test_d3_explain_p4
+               Index Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = 'c0797'::text)
+(6 rows)
+
+##### depth=5 strategy=P4 q1 expected_index=m2test_d3_explain_p4 mode=force_generic_plan
+SET
+                                     QUERY PLAN
+-------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = $1)
+         ->  Bitmap Index Scan on m2test_d3_explain_p4
+               Index Cond: (((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = $1)
+(6 rows)
+
+##### depth=5 strategy=P4 q2 expected_index=m2test_d3_explain_p4 mode=force_custom_plan
+SET
+                                                                           QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using m2test_d3_explain_p4 on m2test_d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = 'c0397'::text) AND (((doc #>> '{l2,l3,l4,l5,region}'::text[]))::text = 'r08'::text))
+(4 rows)
+
+##### depth=5 strategy=P4 q2 expected_index=m2test_d3_explain_p4 mode=force_generic_plan
+SET
+                                                                 QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Index Scan using m2test_d3_explain_p4 on m2test_d3_explain
+         Index Cond: ((((doc #>> '{l2,l3,l4,l5,category}'::text[]))::text = $1) AND (((doc #>> '{l2,l3,l4,l5,region}'::text[]))::text = $2))
+(4 rows)
+
+DROP INDEX
+CREATE INDEX
+ANALYZE
+##### depth=5 strategy=P5 q3 expected_index=m2test_d3_explain_p5 mode=force_custom_plan
+SET
+                                                                                    QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: ((((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric >= '457528'::numeric) AND (((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric < '458528'::numeric))
+         ->  Bitmap Index Scan on m2test_d3_explain_p5
+               Index Cond: ((((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric >= '457528'::numeric) AND (((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric < '458528'::numeric))
+(6 rows)
+
+##### depth=5 strategy=P5 q3 expected_index=m2test_d3_explain_p5 mode=force_generic_plan
+SET
+                                                                     QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort
+   Sort Key: id
+   ->  Bitmap Heap Scan on m2test_d3_explain
+         Recheck Cond: ((((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric >= $1) AND (((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric < $2))
+         ->  Bitmap Index Scan on m2test_d3_explain_p5
+               Index Cond: ((((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric >= $1) AND (((doc #> '{l2,l3,l4,l5,score}'::text[]))::numeric < $2))
+(6 rows)
+
+DROP INDEX
+DEALLOCATE ALL
+DROP TABLE
