@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 
 from bench.e1.schedule import BLOCK, UPDATE_OPS, WORKLOADS, Schedule, check_count, warmup_count  # noqa: E402
 from bench.generator import load_config  # noqa: E402
@@ -38,7 +40,7 @@ class TestDeterminism(unittest.TestCase):
                 "print(Schedule(42, 'B', 'measure', 20000, ('queued','active','review','closed','frozen')).digest(3000))"
                 % str(ROOT))
         digests = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
-                                  env={**os.environ, "PYTHONHASHSEED": str(h)}).stdout.strip() for h in (0, 1, 12345)}
+                                  env=failclosed.child_env({"PYTHONHASHSEED": str(h)})).stdout.strip() for h in (0, 1, 12345)}
         self.assertEqual(len(digests), 1)
         self.assertEqual(digests.pop(), sched("B").digest(3000))
 

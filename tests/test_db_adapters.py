@@ -15,6 +15,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # m2_fakes
 
 from m2_fakes import FakeInt64  # noqa: E402
@@ -268,14 +270,16 @@ class TestPackageIndependence(unittest.TestCase):
     def test_m1_does_not_import_db_package(self):
         code = ("import sys; import bench.generator, bench.generator.cli, bench.generator.validate; "
                 "print([m for m in sys.modules if m.startswith('bench.db')])")
-        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
+                             env=failclosed.child_env())
         self.assertEqual(out.stdout.strip(), "[]")
 
     def test_db_package_imports_without_drivers_loaded(self):
         code = ("import sys; import bench.db.cli, bench.db.queries, bench.db.updates, bench.db.storage, "
                 "bench.db.equivalence, bench.db.loader, bench.db.postgres, bench.db.mongo; "
                 "print([m for m in ('psycopg', 'pymongo') if m in sys.modules])")
-        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
+                             env=failclosed.child_env())
         self.assertEqual(out.stdout.strip(), "[]")
 
 

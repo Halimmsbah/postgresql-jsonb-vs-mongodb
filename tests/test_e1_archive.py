@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 
 from bench.e1 import cli  # noqa: E402
 from bench.e1.archive import ArchiveError, archive, verify_folder  # noqa: E402

@@ -15,6 +15,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from m2_fakes import FakeStore  # noqa: E402
@@ -187,31 +189,83 @@ class TestTargetsAndM2(unittest.TestCase):
         self.assertIn("explicit write concern", meta["method"])
 
 
+RUN_ARGS = ["--engine", "postgres", "--size-kb", "4", "--depth", "3", "--count", "20000", "--workload", "A",
+            "--rep", "1"]
+CELL_ARGS = RUN_ARGS[2:]                       # run-cell runs both engines: no --engine
+
+
+def _must_not_run(name, calls):
+    """Stand-in for execute_run / run_cell / store constructors: records the call and raises FailClosed
+    (a BaseException, so application code cannot swallow it)."""
+    def stub(*a, **kw):
+        calls.append(name)
+        raise failclosed.FailClosed(f"unit test reached {name}")
+    return stub
+
+
 class TestCliAndAbort(unittest.TestCase):
     def _cli(self, *args):
+        # guarded child: no credentials, no Docker access, unreachable databases, temporary results only
         return subprocess.run([sys.executable, "-m", "bench.e1", *args], cwd=ROOT, capture_output=True, text=True,
-                              timeout=120)
+                              timeout=120, env=failclosed.child_env())
 
     def test_m2_cli_unchanged(self):
-        out = subprocess.run([sys.executable, "-m", "bench.db", "--help"], cwd=ROOT, capture_output=True, text=True).stdout
+        out = subprocess.run([sys.executable, "-m", "bench.db", "--help"], cwd=ROOT, capture_output=True, text=True,
+                             env=failclosed.child_env()).stdout
         self.assertIn("{load,status,validate,queries,storage,compare}", out)
 
     def test_measured_run_has_no_count_override_and_requires_mode(self):
+        from bench.e1 import cli
         r = self._cli("run", "--help")
         self.assertNotIn("--n ", r.stdout)
         self.assertIn("--warmup-mode", r.stdout)
-        r = self._cli("run", "--engine", "postgres", "--size-kb", "4", "--depth", "3", "--count", "20000",
-                      "--workload", "A", "--rep", "1")
-        self.assertNotEqual(r.returncode, 0)          # --warmup-mode is required
+        # parsed in-process: a missing --warmup-mode is an argparse error, nothing is executed
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as cm:
+            cli.build_parser().parse_args(["run", *RUN_ARGS])
+        self.assertEqual(cm.exception.code, 2)          # --warmup-mode is required
 
     def test_run_refused_without_approved_calibration(self):
-        with tempfile.TemporaryDirectory() as d:
-            from bench.e1 import cli, planning
-            with mock.patch.object(planning, "CALIBRATION_FILE", Path(d) / "cal.json"):
-                rc = cli.main(["--results-dir", d, "run", "--engine", "postgres", "--size-kb", "4", "--depth", "3",
-                               "--count", "20000", "--workload", "A", "--rep", "1", "--warmup-mode", "restore"])
-            self.assertEqual(rc, 2)
-            self.assertFalse((Path(d) / "raw").exists())
+        """R2b regression: no calibration, recorded but unapproved, approved then modified -> refused for
+        both warm-up modes, before anything is executed (execute_run/run_cell/Docker are stand-ins that
+        fail closed if reached)."""
+        from bench.e1 import cli, orchestrate, planning
+        rates = {"postgres": 500.0, "mongo": 700.0}
+
+        def none(path):
+            pass
+
+        def unapproved(path):      # calibration files written directly: independent of the recording API
+            data = {"version": 1, "reference": dict(planning.REFERENCE), "approval": None,
+                    "workloads": {w: {**planning.calibrated_counts(rates), "provisional": {"n": 2000}}
+                                  for w in planning.WORKLOADS}}
+            planning.save_calibration(data, path)
+            return data
+
+        def modified(path):
+            data = unapproved(path)
+            data["approval"] = {"approved_by": "Researcher", "approved_at": "2026-12-05T00:00:00+0000",
+                                "content_sha256": planning._file_digest(data)}
+            planning.save_calibration(data, path)
+            data = json.loads(path.read_text())
+            data["workloads"]["A"]["N_w"] += 1           # changed after approval
+            path.write_text(json.dumps(data))
+
+        for variant, prepare in (("none", none), ("unapproved", unapproved), ("modified", modified)):
+            for mode in ("restore", "reload"):
+                for command in ("run", "run-cell"):
+                    with self.subTest(variant=variant, mode=mode, command=command), \
+                            tempfile.TemporaryDirectory() as d:
+                        cal, calls = Path(d) / "cal.json", []
+                        prepare(cal)
+                        with mock.patch.object(planning, "CALIBRATION_FILE", cal), \
+                                mock.patch.object(orchestrate, "execute_run", _must_not_run("execute_run", calls)), \
+                                mock.patch.object(orchestrate, "run_cell", _must_not_run("run_cell", calls)), \
+                                mock.patch("sys.stderr"):
+                            args = RUN_ARGS if command == "run" else CELL_ARGS
+                            rc = cli.main(["--results-dir", d, command, *args, "--warmup-mode", mode])
+                        self.assertEqual(rc, 2)
+                        self.assertEqual(calls, [])
+                        self.assertFalse((Path(d) / "raw").exists())
 
     def test_plan_written_once(self):
         with tempfile.TemporaryDirectory() as d:
@@ -224,7 +278,12 @@ class TestCliAndAbort(unittest.TestCase):
         from bench.e1 import orchestrate
         from bench.e1.environment import Docker
         failing = Docker(run=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", "cannot connect"))
-        with tempfile.TemporaryDirectory() as d:
+        calls = []
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(orchestrate, "docker_desktop_status", return_value={"closed": True, "method": "stub"}), \
+                mock.patch.object(orchestrate, "wait_ready", _must_not_run("wait_ready", calls), create=True), \
+                mock.patch.object(orchestrate, "open_store", _must_not_run("open_store", calls)), \
+                mock.patch.object(orchestrate, "open_session", _must_not_run("open_session", calls)):
             folder, rec = orchestrate.execute_run(engine="postgres", cfg=CFG, workload="C", rep=1, n_measured=200,
                                                   n_warmup=1000, kind="validation", results_base=Path(d),
                                                   docker=failing, env_file="/nonexistent/.env")
@@ -232,6 +291,7 @@ class TestCliAndAbort(unittest.TestCase):
             self.assertIn("docker info failed", rec["abort_reason"])
             self.assertTrue(verify_checksums(folder))
             self.assertEqual(json.loads((folder / "run.json").read_text())["status"], "aborted")
+        self.assertEqual(calls, [])
 
     def test_run_cell_order_and_extra_kept_for_both_engines(self):
         from bench.e1 import orchestrate

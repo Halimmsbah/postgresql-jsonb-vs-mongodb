@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +17,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 SCRIPT = ROOT / "scripts" / "e1_local_verify.sh"
 
 SHIM = textwrap.dedent(r'''#!/usr/bin/env bash
@@ -59,8 +62,10 @@ class TestVerifyScript(unittest.TestCase):
         shim.write_text(SHIM)
         shim.chmod(0o755)
         log = tmp / "calls.log"
-        env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "SHIM_LOG": str(log), "SHIM_FAIL": fail}
-        env.pop("E1_ATTEST_DOCKER_DESKTOP_CLOSED", None)
+        # guarded environment: no credentials or BENCH_* opt-ins, unreachable Docker/databases, and
+        # fail-fast docker/tasklist.exe/psql/mongosh shims ahead of the stand-in python on PATH
+        env = failclosed.child_env({"PATH": f"{bindir}:{os.environ['PATH']}", "SHIM_LOG": str(log),
+                                    "SHIM_FAIL": fail})
         p = subprocess.run(["bash", str(repo / "scripts" / SCRIPT.name)], cwd=repo, env=env,
                            capture_output=True, text=True, timeout=120)
         calls = log.read_text().splitlines() if log.exists() else []

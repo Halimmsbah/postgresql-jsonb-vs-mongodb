@@ -15,6 +15,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # m2_fakes, test_db_integration
 
 import test_db_integration as integ  # noqa: E402
@@ -61,6 +63,22 @@ class TestIntegrationMode(unittest.TestCase):
 
 
 class TestOptInBehaviour(unittest.TestCase):
+    """Behaviour of the opt-in policy itself. The fail-closed guard skip is patched away here (and only
+    here) so the policy can be exercised. _open (also used by _research_snapshot) defaults to a stand-in
+    that records the call and fails closed, so no test in this class can reach a real store."""
+
+    def setUp(self):
+        self.open_calls = []
+
+        def unexpected_open(engine, target):
+            self.open_calls.append((engine, target))
+            raise failclosed.FailClosed(f"unit test reached the real integ._open({engine!r}, {target!r})")
+
+        for target, value in (("_unit_test_guard_active", lambda: False), ("_open", unexpected_open)):
+            patcher = mock.patch.object(integ, target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def assertErrorNotSkip(self, result, text):
         self.assertEqual(len(result.skipped), 0, result.skipped)
         self.assertGreaterEqual(len(result.errors), 1)
@@ -74,6 +92,7 @@ class TestOptInBehaviour(unittest.TestCase):
                 self.assertEqual(len(r.skipped), 1)
                 self.assertEqual(len(r.errors), 0)
                 self.assertIn("not enabled", r.skipped[0][1])
+        self.assertEqual(self.open_calls, [])
 
     def test_other_engine_only_is_skipped(self):
         with env("mongo"), mock.patch.object(integ, "_require_driver"), \
@@ -103,11 +122,13 @@ class TestOptInBehaviour(unittest.TestCase):
     def test_missing_driver_after_opt_in_is_an_error(self):
         with env("postgres"), mock.patch.dict(sys.modules, {"psycopg": None}):
             self.assertErrorNotSkip(run_class(integ.PostgresIntegration), "virtual environment")
+        self.assertEqual(self.open_calls, [])
 
     def test_unknown_mode_is_an_error_for_both_classes(self):
         with env("postgress"):
             for cls in (integ.PostgresIntegration, integ.MongoIntegration):
                 self.assertErrorNotSkip(run_class(cls), "unknown value")
+        self.assertEqual(self.open_calls, [])
 
     def test_setup_load_failure_is_an_error_and_cleans_up(self):
         created = []

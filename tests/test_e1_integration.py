@@ -4,7 +4,8 @@
     BENCH_E1_TESTS=mongo    python -m unittest tests.test_e1_integration -v   (only MongoDB running)
 
 Optional: BENCH_E1_ATTEST_DOCKER_DESKTOP_CLOSED=1 if tasklist.exe interop is unavailable.
-Policy (same as M2): unset or naming the other engine -> skipped; once enabled, every problem
+Under the fail-closed unit-test guard (tests/failclosed.py) the classes are always skipped first,
+whatever BENCH_E1_TESTS says. Policy (same as M2): unset or naming the other engine -> skipped; once enabled, every problem
 (unknown value, missing driver, environment check, connection, setup) is an ERROR, never a skip.
 Before any database connection the class verifies the DBResearch Docker identity, that
 Docker Desktop is closed (or attested) and that exactly the selected engine runs; a failure is an
@@ -33,6 +34,18 @@ CFG = load_config(size_kb=1, depth=1, count=1000)
 PROTECTED = ("benchmark_documents", "m2test_d3_plan")
 
 
+GUARD_SKIP_REASON = ("E1 integration tests never run under the fail-closed unit-test guard (tests/failclosed.py "
+                     "is installed: unit-test discovery or a unit-test module in this run); run them only through "
+                     "the separate authorised procedure: BENCH_E1_TESTS=<engine> python -m unittest tests.test_e1_integration -v (approved, one engine running)")
+
+
+def _unit_test_guard_active() -> bool:
+    """True when the fail-closed unit-test guard is installed in this process (or inherited by it).
+    Checked before the opt-in variable, so BENCH_DB_TESTS / BENCH_E1_TESTS cannot bypass it."""
+    core = sys.modules.get("failclosed_core")
+    return bool(getattr(core, "INSTALLED", False)) or os.environ.get("BENCH_FAILCLOSED") == "1"
+
+
 def e1_mode(environ=None) -> set[str]:
     environ = os.environ if environ is None else environ
     tokens = {t.strip() for t in environ.get("BENCH_E1_TESTS", "").lower().split(",") if t.strip()}
@@ -46,6 +59,8 @@ class _Base:
 
     @classmethod
     def setUpClass(cls):
+        if _unit_test_guard_active():       # first: never touch Docker or a database during unit-test discovery
+            raise unittest.SkipTest(GUARD_SKIP_REASON)
         if not ({cls.engine, "all"} & e1_mode()):
             raise unittest.SkipTest(f"{cls.engine} E1 integration tests not enabled; set BENCH_E1_TESTS={cls.engine}")
         __import__("psycopg" if cls.engine == "postgres" else "pymongo")   # missing driver -> error

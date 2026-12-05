@@ -11,6 +11,8 @@ Run one engine at a time (sequential operation on the 6.7 GiB WSL VM):
 
 Skip vs. fail policy
 --------------------
+* The fail-closed unit-test guard (tests/failclosed.py) is installed -> the class is SKIPPED
+  before anything else, whatever BENCH_DB_TESTS says: unit-test discovery never connects.
 * BENCH_DB_TESTS unset/empty, or naming only the other engine -> the class is SKIPPED
   (reason printed by unittest). This is the only skip.
 * Explicitly enabled (BENCH_DB_TESTS=postgres|mongo|all) -> every problem is a test
@@ -46,6 +48,18 @@ from bench.generator import apply_update, dumps, load_config, make_params  # noq
 from bench.generator.bson_size import document_size  # noqa: E402
 
 VALID_MODES = {"postgres", "mongo", "all"}
+
+
+GUARD_SKIP_REASON = ("M2 integration tests never run under the fail-closed unit-test guard (tests/failclosed.py "
+                     "is installed: unit-test discovery or a unit-test module in this run); run them only through "
+                     "the separate authorised procedure: BENCH_DB_TESTS=<engine> python -m unittest tests.test_db_integration -v (approved, one engine at a time)")
+
+
+def _unit_test_guard_active() -> bool:
+    """True when the fail-closed unit-test guard is installed in this process (or inherited by it).
+    Checked before the opt-in variable, so BENCH_DB_TESTS / BENCH_E1_TESTS cannot bypass it."""
+    core = sys.modules.get("failclosed_core")
+    return bool(getattr(core, "INSTALLED", False)) or os.environ.get("BENCH_FAILCLOSED") == "1"
 
 
 def integration_mode(environ=None) -> set[str]:
@@ -92,6 +106,8 @@ class _Base:
     @classmethod
     def setUpClass(cls):
         cls.targets = []
+        if _unit_test_guard_active():       # first: never connect during guarded unit-test discovery
+            raise unittest.SkipTest(GUARD_SKIP_REASON)
         if not ({cls.engine, "all"} & integration_mode()):      # unknown values raise -> error
             raise unittest.SkipTest(f"{cls.engine} integration tests not enabled; set BENCH_DB_TESTS={cls.engine}")
         # Explicitly enabled from here on: any exception is reported as an ERROR, never a skip.

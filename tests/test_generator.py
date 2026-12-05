@@ -17,6 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 
 from bench.generator import (  # noqa: E402
     DEEP_FIELDS, SUPPORTED_UPDATES, GeneratorConfig, apply_update, dumps, field_path, get_path, iter_docs,
@@ -361,7 +363,7 @@ class TestManifest(unittest.TestCase):
 class TestCli(unittest.TestCase):
     def _run(self, *args):
         return subprocess.run([sys.executable, "-m", "bench.generator", *args], cwd=ROOT,
-                              capture_output=True, text=True, timeout=600)
+                              capture_output=True, text=True, timeout=600, env=failclosed.child_env())
 
     def test_show_params_validate_matrix(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -384,7 +386,8 @@ class TestCli(unittest.TestCase):
             self.assertTrue(list(Path(tmp).glob("generator_matrix_n1000_*.csv")))
 
     def test_invalid_count_fails(self):
-        r = self._run("validate", "--size-kb", "1", "--depth", "1", "--count", "10")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._run("validate", "--size-kb", "1", "--depth", "1", "--count", "10", "--out", tmp)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("category_cardinality", r.stderr)
 
@@ -395,7 +398,8 @@ class TestIndependenceAndMemory(unittest.TestCase):
         code = ("import sys; import bench.generator, bench.generator.validate, bench.generator.cli; "
                 "bad=[m for m in ('psycopg','pymongo','bson','pandas','numpy','docker') if m in sys.modules]; "
                 "print(','.join(bad))")
-        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
+                             env=failclosed.child_env())
         self.assertEqual(out.stdout.strip(), "")
 
     def test_streaming_memory_is_flat(self):

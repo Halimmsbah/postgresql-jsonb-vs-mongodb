@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/failclosed.py
+import failclosed  # noqa: E402,F401  fail-closed boundary guard: must precede every application import
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # m2_fakes
 
 from m2_fakes import FakeStore  # noqa: E402
@@ -23,10 +25,10 @@ CFG = load_config(size_kb=1, depth=1, count=1000)
 
 
 def run(*args, env=None):
-    base = {k: v for k, v in os.environ.items() if not k.startswith(("POSTGRES_", "MONGO_", "BENCH_"))}
-    base.update(env or {})
+    """bench.db CLI in a guarded child: no inherited credentials, BENCH_* opt-ins or Docker access; the
+    guard is installed in the child, database ports are unreachable and only `env` adds dummy values."""
     return subprocess.run([sys.executable, "-m", "bench.db", *args], cwd=ROOT, capture_output=True,
-                          text=True, timeout=300, env=base)
+                          text=True, timeout=300, env=failclosed.child_env(env))
 
 
 class TestCli(unittest.TestCase):
@@ -57,7 +59,7 @@ class TestCli(unittest.TestCase):
         self.assertNotIn("hunter2-secret", r.stderr + r.stdout)
 
     def test_dataset_arguments_are_required(self):
-        r = run("load", "--db", "mongo")
+        r = run("--env-file", "/nonexistent/.env", "load", "--db", "mongo")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--size-kb", r.stderr)
 

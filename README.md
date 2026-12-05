@@ -57,6 +57,9 @@ Run tests:
 
     python -m unittest discover -s tests -v
 
+Unit tests run under a fail-closed guard that blocks Docker, database, network and repository
+writes (see `docs/test_safety.md`); integration tests are always skipped by that command.
+
 Run the 20,000-document pilot:
 
     python -m bench.generator matrix --count 20000
