@@ -243,7 +243,9 @@ class MongoE1Session:
         for key in ("transaction checkpoints", "transaction checkpoints completed"):
             if key in txn:
                 return txn[key]
-        return None
+        # MongoDB 8.0 (verified on 8.0.18): the counter is in wiredTiger.checkpoint
+        ckpt = wt.get("checkpoint", {})
+        return ckpt.get("total succeed number of checkpoints") if isinstance(ckpt, dict) else None
 
     def stabilize(self) -> dict:
         before = self._checkpoints()

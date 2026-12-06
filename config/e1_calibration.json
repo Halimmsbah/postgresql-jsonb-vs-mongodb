@@ -1,0 +1,86 @@
+{
+  "approval": {
+    "approved_at": "2026-12-06T01:16:59+0200",
+    "approved_by": "Abdelhalim Msbah",
+    "content_sha256": "f768e74258562c23e88531fb4bafb2640e0fe855204211f85f2e9e994e2bd6bc",
+    "warmup_mode": "reload"
+  },
+  "reference": {
+    "count": 20000,
+    "depth": 3,
+    "size_kb": 4
+  },
+  "sha256": "f768e74258562c23e88531fb4bafb2640e0fe855204211f85f2e9e994e2bd6bc",
+  "version": 1,
+  "workloads": {
+    "A": {
+      "N_w": 60340,
+      "W": 6040,
+      "calibration_runs": {
+        "mongo": "20261206T011037_calibration_s4kb_d3_A_r1_mongo",
+        "postgres": "20261206T010955_calibration_s4kb_d3_A_r1_postgres"
+      },
+      "formula": "N_w = round_up_20(ceil(60 * slower_rate * 1.1)); W = round_up_20(max(1000, ceil(N_w / 10)))",
+      "note": "calibration only - not an experimental result",
+      "provisional": {
+        "n": 20000,
+        "w": 2000,
+        "warmup_mode": "reload"
+      },
+      "rates_ops_s": {
+        "mongo": 914.2311666779303,
+        "postgres": 1144.0044463508302
+      },
+      "recorded_at": "2026-12-06T01:11:22+0200",
+      "slower_engine": "mongo",
+      "slower_rate_ops_s": 914.2311666779303,
+      "warmup_mode": "reload"
+    },
+    "B": {
+      "N_w": 122760,
+      "W": 12280,
+      "calibration_runs": {
+        "mongo": "20261206T010915_calibration_s4kb_d3_B_r1_mongo",
+        "postgres": "20261206T010844_calibration_s4kb_d3_B_r1_postgres"
+      },
+      "formula": "N_w = round_up_20(ceil(60 * slower_rate * 1.1)); W = round_up_20(max(1000, ceil(N_w / 10)))",
+      "note": "calibration only - not an experimental result",
+      "provisional": {
+        "n": 20000,
+        "w": 2000,
+        "warmup_mode": "reload"
+      },
+      "rates_ops_s": {
+        "mongo": 1859.9600684317327,
+        "postgres": 2398.7704343167943
+      },
+      "recorded_at": "2026-12-06T01:09:47+0200",
+      "slower_engine": "mongo",
+      "slower_rate_ops_s": 1859.9600684317327,
+      "warmup_mode": "reload"
+    },
+    "C": {
+      "N_w": 142700,
+      "W": 14280,
+      "calibration_runs": {
+        "mongo": "20261206T010804_calibration_s4kb_d3_C_r1_mongo",
+        "postgres": "20261206T010735_calibration_s4kb_d3_C_r1_postgres"
+      },
+      "formula": "N_w = round_up_20(ceil(60 * slower_rate * 1.1)); W = round_up_20(max(1000, ceil(N_w / 10)))",
+      "note": "calibration only - not an experimental result",
+      "provisional": {
+        "n": 20000,
+        "w": 2000,
+        "warmup_mode": "reload"
+      },
+      "rates_ops_s": {
+        "mongo": 2161.939052856585,
+        "postgres": 2822.295169492786
+      },
+      "recorded_at": "2026-12-06T01:08:34+0200",
+      "slower_engine": "mongo",
+      "slower_rate_ops_s": 2161.939052856585,
+      "warmup_mode": "reload"
+    }
+  }
+}

@@ -155,6 +155,21 @@ class TestMongoSession(unittest.TestCase):
         self.assertIsInstance(u[1], list)                       # server-side pipeline
         self.assertEqual(s.update(u), 1)
 
+    def test_checkpoint_counter_mongodb_8_0_18_layout(self):
+        # serverStatus.wiredTiger as reported by MongoDB 8.0.18 (no "transaction checkpoints" key)
+        s, client, coll = self._session()
+        client.admin.command.return_value = {"wiredTiger": {
+            "transaction": {"transaction checkpoint currently running": 0},
+            "checkpoint": {"number of checkpoints started by api": 4,
+                           "number of checkpoints started by compaction": 0,
+                           "total failed number of checkpoints": 0,
+                           "total succeed number of checkpoints": 4}}}
+        self.assertEqual(s._checkpoints(), 4)
+        client.admin.command.return_value = {"wiredTiger": {"transaction": {}}}    # key missing
+        self.assertIsNone(s._checkpoints())
+        client.admin.command.return_value = {}                                     # no wiredTiger section
+        self.assertIsNone(s._checkpoints())
+
     def test_unacknowledged_write_is_an_error(self):
         s, client, coll = self._session(acknowledged=False)
         with self.assertRaises(S.DurabilityError):
