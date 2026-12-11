@@ -1,0 +1,438 @@
+{
+ "source": "results/e3/stage_logs/20261211T150705_smoke_progress.jsonl",
+ "rule": "D-21: n = window_count(min insert_s over the 3 methods at 20,000)",
+ "cells": [
+  {
+   "size_kb": 1,
+   "depth": 1,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 380000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.681529886,
+    "pg_copy": 0.644607322,
+    "mongo_insert_many": 0.737840837
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 1,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 240000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.018383736,
+    "pg_copy": 1.08025169,
+    "mongo_insert_many": 1.783558875
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 1,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 510000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.795832343,
+    "pg_copy": 0.479898245,
+    "mongo_insert_many": 0.545510017
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 1,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 760000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.57608984,
+    "pg_copy": 0.318512004,
+    "mongo_insert_many": 0.525116938
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 3,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 250000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.001466525,
+    "pg_copy": 0.986350126,
+    "mongo_insert_many": 1.426032081
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 3,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 230000,
+   "insert_s_at_20k": {
+    "pg_insert": 3.797955838,
+    "pg_copy": 1.072625424,
+    "mongo_insert_many": 1.25579513
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 3,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 620000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.752558891,
+    "pg_copy": 0.407449881,
+    "mongo_insert_many": 0.387433553
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 3,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 740000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.80520326,
+    "pg_copy": 0.357990286,
+    "mongo_insert_many": 0.325608752
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 5,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 190000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.581666703,
+    "pg_copy": 1.336476809,
+    "mongo_insert_many": 1.27317707
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 5,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 310000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.878707598,
+    "pg_copy": 1.010168271,
+    "mongo_insert_many": 0.798857465
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 5,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 520000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.897184038,
+    "pg_copy": 0.481296106,
+    "mongo_insert_many": 0.468630663
+   }
+  },
+  {
+   "size_kb": 1,
+   "depth": 5,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 640000,
+   "insert_s_at_20k": {
+    "pg_insert": 0.740867048,
+    "pg_copy": 0.424459648,
+    "mongo_insert_many": 0.377720268
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 1,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 170000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.744724532,
+    "pg_copy": 1.456868919,
+    "mongo_insert_many": 1.872073642
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 1,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 170000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.760615439,
+    "pg_copy": 1.454081226,
+    "mongo_insert_many": 1.804467177
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 1,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 410000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.286864277,
+    "pg_copy": 0.9595253,
+    "mongo_insert_many": 0.58903128
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 1,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 410000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.504535683,
+    "pg_copy": 0.795805651,
+    "mongo_insert_many": 0.595226902
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 3,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 150000,
+   "insert_s_at_20k": {
+    "pg_insert": 3.127440905,
+    "pg_copy": 1.708468315,
+    "mongo_insert_many": 1.857019221
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 3,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 190000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.485215791,
+    "pg_copy": 1.536218942,
+    "mongo_insert_many": 1.330067202
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 3,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 360000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.577070895,
+    "pg_copy": 0.888316744,
+    "mongo_insert_many": 0.672606419
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 3,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 220000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.940708283,
+    "pg_copy": 1.410939378,
+    "mongo_insert_many": 1.122418092
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 5,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 200000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.763459102,
+    "pg_copy": 1.292620988,
+    "mongo_insert_many": 1.255663487
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 5,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 200000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.653603963,
+    "pg_copy": 1.378329857,
+    "mongo_insert_many": 1.204577777
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 5,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 340000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.478969194,
+    "pg_copy": 1.083644973,
+    "mongo_insert_many": 0.714704358
+   }
+  },
+  {
+   "size_kb": 4,
+   "depth": 5,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 330000,
+   "insert_s_at_20k": {
+    "pg_insert": 1.676998928,
+    "pg_copy": 1.03621425,
+    "mongo_insert_many": 0.73375498
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 1,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 70000,
+   "insert_s_at_20k": {
+    "pg_insert": 8.062000076,
+    "pg_copy": 3.753750844,
+    "mongo_insert_many": 5.957404605
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 1,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 100000,
+   "insert_s_at_20k": {
+    "pg_insert": 3.518692827,
+    "pg_copy": 2.659655332,
+    "mongo_insert_many": 2.452511491
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 1,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 70000,
+   "insert_s_at_20k": {
+    "pg_insert": 4.672017804,
+    "pg_copy": 3.840194847,
+    "mongo_insert_many": 3.446229245
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 1,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 90000,
+   "insert_s_at_20k": {
+    "pg_insert": 3.765408206,
+    "pg_copy": 2.700729308,
+    "mongo_insert_many": 2.754384806
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 3,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 100000,
+   "insert_s_at_20k": {
+    "pg_insert": 4.385732551,
+    "pg_copy": 2.936373106,
+    "mongo_insert_many": 2.666355551
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 3,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 90000,
+   "insert_s_at_20k": {
+    "pg_insert": 3.681789825,
+    "pg_copy": 3.026120512,
+    "mongo_insert_many": 2.928951799
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 3,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 90000,
+   "insert_s_at_20k": {
+    "pg_insert": 4.031572221,
+    "pg_copy": 3.362141065,
+    "mongo_insert_many": 2.741283622
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 3,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 140000,
+   "insert_s_at_20k": {
+    "pg_insert": 3.863980742,
+    "pg_copy": 2.424883653,
+    "mongo_insert_many": 1.821992337
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 5,
+   "batch": 100,
+   "index": "a",
+   "n_docs": 40000,
+   "insert_s_at_20k": {
+    "pg_insert": 6.315692375,
+    "pg_copy": 6.741156783,
+    "mongo_insert_many": 6.216252866
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 5,
+   "batch": 100,
+   "index": "none",
+   "n_docs": 60000,
+   "insert_s_at_20k": {
+    "pg_insert": 6.638599512,
+    "pg_copy": 4.434493006,
+    "mongo_insert_many": 5.208725164
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 5,
+   "batch": 1000,
+   "index": "a",
+   "n_docs": 100000,
+   "insert_s_at_20k": {
+    "pg_insert": 4.735233297,
+    "pg_copy": 4.162958627,
+    "mongo_insert_many": 2.460530515
+   }
+  },
+  {
+   "size_kb": 16,
+   "depth": 5,
+   "batch": 1000,
+   "index": "none",
+   "n_docs": 70000,
+   "insert_s_at_20k": {
+    "pg_insert": 5.113579006,
+    "pg_copy": 3.970575387,
+    "mongo_insert_many": 3.888311652
+   }
+  }
+ ]
+}
