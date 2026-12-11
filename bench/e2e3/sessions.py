@@ -55,7 +55,7 @@ class PgSession(PgE1Session):
         dropped = []
         for name in self.secondary_indexes():
             bare = name.split(".")[-1].strip('"')
-            if not bare.startswith("e2idx_"):
+            if not design.is_bench_index(bare, self.target):
                 raise RuntimeError(f"unexpected secondary index {name!r} on {self.target}")
             self.conn.execute(f"DROP INDEX {qident(bare)}")
             dropped.append(bare)
@@ -186,7 +186,7 @@ class MongoSession(MongoE1Session):
     def drop_secondary_indexes(self) -> list[str]:
         names = self.secondary_indexes()
         for n in names:
-            if not n.startswith("e2idx_"):
+            if not design.is_bench_index(n, self.target):
                 raise RuntimeError(f"unexpected secondary index {n!r} on {self.target}")
             self.coll.drop_index(n)
         return names
@@ -197,7 +197,7 @@ class MongoSession(MongoE1Session):
             return {"strategy": strategy, "keys": None, "build_s": None}
         param = self.client.admin.command({"getParameter": 1, "maxIndexBuildMemoryUsageMegabytes": 1})
         t0 = _clock()
-        self.coll.create_index(keys, name=design.index_name(strategy))
+        self.coll.create_index(keys, name=design.index_name(strategy, self.target))
         build = _clock() - t0
         return {"strategy": strategy, "keys": [list(k) for k in keys], "build_s": build,
                 "settings": {"maxIndexBuildMemoryUsageMegabytes": param.get("maxIndexBuildMemoryUsageMegabytes")}}

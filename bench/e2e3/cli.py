@@ -76,7 +76,7 @@ def container_log_bytes() -> dict:
 
 
 def stop_reason(experiment: str, run: dict, rec: dict, invalid: int, total: int, elapsed: float,
-                estimate_s: float, free: dict | None = None) -> str | None:
+                estimate_s: float, free: dict | None = None, calibration: bool = False) -> str | None:
     """Stop conditions D-24 (+ D-30: free disk space)."""
     if rec.get("abort_reason", "").startswith("UncommittedCodeError"):
         return "uncommitted code"
@@ -84,6 +84,8 @@ def stop_reason(experiment: str, run: dict, rec: dict, invalid: int, total: int,
         return disk_stop(free)
     if experiment == "e2" and rec.get("status") == "invalid_plan" and run["strategy"] not in design.BASELINES:
         return f"index-use assertion failed in an indexed cell ({rec.get('run_id')})"
+    if calibration:
+        return None if rec.get("status") != "aborted" else f"calibration run aborted ({rec.get('abort_reason')})"
     if invalid > 0.05 * total:
         return f"{invalid} invalid runs > 5 % of {total}"
     if elapsed > 1.5 * estimate_s:
@@ -93,7 +95,7 @@ def stop_reason(experiment: str, run: dict, rec: dict, invalid: int, total: int,
 
 def run_stage(experiment: str, runs: list[dict], estimate_s: float, *, kind: str = "raw", attest: bool = False,
               baseline_rounds: int | None = None, log_dir: Path | None = None, execute=None,
-              free_fn=disk_free, logs_fn=container_log_bytes) -> dict:
+              free_fn=disk_free, logs_fn=container_log_bytes, calibration: bool = False) -> dict:
     from .runs import execute_e2_run, execute_e3_run
     execute = execute or (execute_e2_run if experiment == "e2" else execute_e3_run)
     log_dir = Path(log_dir or ROOT / "results" / experiment / "stage_logs")
@@ -122,7 +124,8 @@ def run_stage(experiment: str, runs: list[dict], estimate_s: float, *, kind: str
         print(f"[{experiment}] {completed}/{len(runs)} {status} {Path(folder).name} ({elapsed / 60:.1f} min)",
               flush=True)
         free = free_fn()
-        reason = stop_reason(experiment, run, rec, invalid, len(runs), elapsed, estimate_s, free)
+        reason = stop_reason(experiment, run, rec, invalid, len(runs), elapsed, estimate_s, free,
+                             calibration)
         if reason:
             break
     report = {"experiment": experiment, "kind": kind, "planned": len(runs), "completed": completed,
@@ -176,6 +179,8 @@ def main(argv=None) -> int:
     a.add_argument("--baseline-rounds", type=int)
     a.add_argument("--scale-reps", type=int, help="repetitions of the 200k E2 cells (default: --reps)")
     a.add_argument("--kind", choices=["raw", "smoke"], default="raw")
+    a.add_argument("--calibration", action="store_true",
+                   help="smoke-kind E3 timing pass: stop only on aborted runs (validity of sub-second windows ignored)")
     a.add_argument("--attest-docker-desktop-closed", action="store_true")
     args = p.parse_args(argv)
 
@@ -213,7 +218,8 @@ def main(argv=None) -> int:
         runs = (design.e2_plan(args.reps, scale_reps=args.scale_reps) if args.experiment == "e2"
                 else design.e3_plan(args.reps, load_counts(args.counts)))
         report = run_stage(args.experiment, runs, args.estimate_s, attest=args.attest_docker_desktop_closed,
-                           baseline_rounds=args.baseline_rounds, kind=args.kind)
+                           baseline_rounds=args.baseline_rounds, kind=args.kind,
+                           calibration=args.calibration and args.kind == "smoke")
         return 2 if report["stopped"] else 0
     return 1
 

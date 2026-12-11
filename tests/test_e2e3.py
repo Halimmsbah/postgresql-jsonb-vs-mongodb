@@ -73,7 +73,10 @@ class Indexes(unittest.TestCase):
         self.assertIsNone(design.pg_index_ddl("e2_s1kb_d5", "P0", 5))
         a = design.pg_index_ddl("e2_s1kb_d5", "PA", 5)
         self.assertIn("""(doc #>> '{l2,l3,l4,l5,category}'::text[]) COLLATE "C\"""", a)
-        self.assertIn('"e2idx_pa"', a)
+        self.assertIn('"e2_s1kb_d5__pa"', a)
+        self.assertEqual(design.index_name("PB", "e2_s1kb_d5_n200k"), "e2_s1kb_d5_n200k__pb")
+        self.assertTrue(design.is_bench_index("e2_s1kb_d5__pa", "e2_s1kb_d5"))
+        self.assertFalse(design.is_bench_index("e2_s1kb_d1__pa", "e2_s1kb_d5"))
         self.assertEqual(design.pg_index_ddl("e2_s1kb_d1", "PB", 1).count("COLLATE"), 2)
         self.assertIn("USING gin (doc jsonb_path_ops)", design.pg_index_ddl("e2_s1kb_d1", "PC", 1))
         self.assertEqual(design.pg_form("PC"), "containment")
@@ -85,27 +88,27 @@ class Indexes(unittest.TestCase):
 
     def test_plan_parsers_and_assertion(self):
         pg = [{"Plan": {"Node Type": "Sort", "Plans": [{"Node Type": "Bitmap Heap Scan", "Plans": [
-            {"Node Type": "Bitmap Index Scan", "Index Name": "e2idx_pc"}]}]}}]
+            {"Node Type": "Bitmap Index Scan", "Index Name": "e2_s1kb_d1__pc"}]}]}}]
         s = design.pg_plan_summary(pg)
-        self.assertTrue(design.index_used("postgres", "PC", s))
-        self.assertFalse(design.index_used("postgres", "PA", s))
-        self.assertFalse(design.index_used("postgres", "P0", s))
+        self.assertTrue(design.index_used("postgres", "PC", s, "e2_s1kb_d1"))
+        self.assertFalse(design.index_used("postgres", "PA", s, "e2_s1kb_d1"))
+        self.assertFalse(design.index_used("postgres", "P0", s, "e2_s1kb_d1"))
         seq = design.pg_plan_summary([{"Plan": {"Node Type": "Seq Scan"}}])
-        self.assertTrue(design.index_used("postgres", "P0", seq))
+        self.assertTrue(design.index_used("postgres", "P0", seq, "e2_s1kb_d1"))
         sbe = {"queryPlanner": {"winningPlan": {"queryPlan": {"stage": "SORT", "inputStage": {
-            "stage": "FETCH", "inputStage": {"stage": "IXSCAN", "indexName": "e2idx_mb"}}}}},
+            "stage": "FETCH", "inputStage": {"stage": "IXSCAN", "indexName": "e2_s1kb_d1__mb"}}}}},
             "executionStats": {"nReturned": 1, "totalKeysExamined": 1, "totalDocsExamined": 1}}
         m = design.mongo_plan_summary(sbe)
-        self.assertEqual(m["indexes"], ["e2idx_mb"])
-        self.assertTrue(design.index_used("mongo", "MB", m))
+        self.assertEqual(m["indexes"], ["e2_s1kb_d1__mb"])
+        self.assertTrue(design.index_used("mongo", "MB", m, "e2_s1kb_d1"))
         coll = design.mongo_plan_summary({"queryPlanner": {"winningPlan": {"stage": "SORT", "inputStage": {
             "stage": "COLLSCAN"}}}})
-        self.assertTrue(design.index_used("mongo", "M0", coll))
-        self.assertFalse(design.index_used("mongo", "M0", m))
+        self.assertTrue(design.index_used("mongo", "M0", coll, "e2_s1kb_d1"))
+        self.assertFalse(design.index_used("mongo", "M0", m, "e2_s1kb_d1"))
         idwalk = {"stages": ["FETCH", "IXSCAN"], "indexes": ["_id_"], "totalDocsExamined": 20000,
                   "collection_count": 20000}
-        self.assertTrue(design.index_used("mongo", "M0", idwalk))
-        self.assertFalse(design.index_used("mongo", "M0", {**idwalk, "totalDocsExamined": 20}))
+        self.assertTrue(design.index_used("mongo", "M0", idwalk, "e2_s1kb_d1"))
+        self.assertFalse(design.index_used("mongo", "M0", {**idwalk, "totalDocsExamined": 20}, "e2_s1kb_d1"))
 
 
 def fake_pg(wal_timing="on"):

@@ -198,7 +198,7 @@ def execute_e2_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
         plan_rows, bad = [], []
         for s in specs:
             summ = session.explain(reqs[s.key])
-            ok = design.index_used(engine, strategy, summ)
+            ok = design.index_used(engine, strategy, summ, tgt)
             plan_rows.append({"key": s.key, "ok": ok, **summ})
             if not ok:
                 bad.append(s.key)
@@ -207,7 +207,7 @@ def execute_e2_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
             for k in design.QUERY_KINDS:
                 first = next(s for s in specs if s.kind == k)
                 g = session.explain_generic(reqs[first.key])
-                generic[k] = {**g, "ok": design.index_used(engine, strategy, g)}
+                generic[k] = {**g, "ok": design.index_used(engine, strategy, g, tgt)}
                 if not generic[k]["ok"]:
                     bad.append(f"generic:{k}")
         record["plans"] = {"form": form, "checked": len(plan_rows), "failed": bad[:20], "n_failed": len(bad),

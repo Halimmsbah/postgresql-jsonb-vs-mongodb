@@ -65,8 +65,19 @@ UPDATE_WARMUP = 500
 UPDATE_MEASURED = 5_000
 
 
-def index_name(strategy: str) -> str:
-    return f"e2idx_{strategy.lower()}"
+LEGACY_INDEX_PREFIX = "e2idx_"   # names used by the first smoke runs (schema-global clash, D-32)
+
+
+def index_name(strategy: str, table: str) -> str:
+    """Per-table index name (PostgreSQL index names are unique per schema, not per table)."""
+    name = f"{check_target(table[:2], table)}__{strategy.lower()}"
+    if len(name) > 63:
+        raise ValueError(f"index name too long: {name}")
+    return name
+
+
+def is_bench_index(name: str, table: str) -> bool:
+    return name.startswith(f"{table}__") or name.startswith(LEGACY_INDEX_PREFIX)
 
 
 def pg_form(strategy: str) -> str:
@@ -75,7 +86,7 @@ def pg_form(strategy: str) -> str:
 
 
 def pg_index_ddl(table: str, strategy: str, depth: int) -> str | None:
-    t, n = qident(table), qident(index_name(strategy))
+    t, n = qident(table), qident(index_name(strategy, table))
     if strategy == "P0":
         return None
     if strategy == "PA":
@@ -215,18 +226,17 @@ def mongo_plan_summary(explain: dict) -> dict:
             "nReturned": es.get("nReturned")}
 
 
-def index_used(engine: str, strategy: str, summary: dict) -> bool:
+def index_used(engine: str, strategy: str, summary: dict, table: str) -> bool:
     """Index-use assertion. Indexed strategies: the strategy's index appears in the plan.
-    Baselines: no secondary index appears (PostgreSQL may use none; MongoDB scans the collection)."""
-    name = index_name(strategy)
+    Baselines: no secondary index appears (PostgreSQL: none or the primary key; MongoDB: a full scan,
+    COLLSCAN or a walk of _id_ examining every document, D-26)."""
     if strategy in BASELINES:
         if engine == "postgres":
-            return not [i for i in summary["indexes"] if i.startswith("e2idx_")]
-        # A full scan: COLLSCAN, or (with sort on _id) a full walk of the _id_ index; never a secondary index.
+            return not [i for i in summary["indexes"] if not i.endswith("_pkey")]
         if [i for i in summary["indexes"] if i != "_id_"]:
             return False
         if "COLLSCAN" in summary["stages"]:
             return True
         n = summary.get("collection_count")
         return n is not None and summary.get("totalDocsExamined") == n
-    return name in summary["indexes"]
+    return index_name(strategy, table) in summary["indexes"]
