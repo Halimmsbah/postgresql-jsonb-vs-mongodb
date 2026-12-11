@@ -21,7 +21,8 @@ from pathlib import Path
 from . import design
 
 ROOT = Path(__file__).resolve().parents[2]
-SMOKE_E2 = [dict(size_kb=16, depth=5, pair="none", engine="postgres", strategy="P0"),
+SMOKE_E2 = [dict(size_kb=1, depth=5, count=200_000, pair="none", engine="postgres", strategy="P0"),
+            dict(size_kb=16, depth=5, pair="none", engine="postgres", strategy="P0"),
             dict(size_kb=16, depth=5, pair="c", engine="postgres", strategy="PC"),
             dict(size_kb=16, depth=5, pair="none", engine="mongo", strategy="M0"),
             dict(size_kb=1, depth=1, pair="b", engine="mongo", strategy="MB")]
@@ -38,9 +39,49 @@ def load_counts(path: str | None) -> dict:
     return {(c["size_kb"], c["depth"], c["batch"], c["index"]): int(c["n_docs"]) for c in data["cells"]}
 
 
+MIN_FREE_BYTES = 5 * 1024 ** 3
+DISK_PATHS = ("/", "/mnt/c")
+
+
+def disk_free(paths=DISK_PATHS) -> dict:
+    """Free bytes inside the WSL disk (/) and on the Windows drive holding its image (/mnt/c)."""
+    import shutil
+    out = {}
+    for p in paths:
+        try:
+            out[p] = shutil.disk_usage(p).free
+        except OSError:
+            out[p] = None
+    return out
+
+
+def disk_stop(free: dict) -> str | None:
+    low = {p: f for p, f in free.items() if f is not None and f < MIN_FREE_BYTES}
+    if low:
+        return "free disk space below 5 GB: " + ", ".join(f"{p} {f / 1024 ** 3:.1f} GB" for p, f in low.items())
+    return None
+
+
+def container_log_bytes() -> dict:
+    """Size of each container's log as `docker logs` returns it (read-only; json-file has no rotation)."""
+    import subprocess
+    out = {}
+    for c in ("dbresearch-postgres", "dbresearch-mongo"):
+        try:
+            r = subprocess.run(["docker", "logs", c], capture_output=True, timeout=120)
+            out[c] = len(r.stdout) + len(r.stderr)
+        except Exception as exc:
+            out[c] = f"{type(exc).__name__}"
+    return out
+
+
 def stop_reason(experiment: str, run: dict, rec: dict, invalid: int, total: int, elapsed: float,
-                estimate_s: float) -> str | None:
-    """Stop conditions D-24."""
+                estimate_s: float, free: dict | None = None) -> str | None:
+    """Stop conditions D-24 (+ D-30: free disk space)."""
+    if rec.get("abort_reason", "").startswith("UncommittedCodeError"):
+        return "uncommitted code"
+    if free is not None and disk_stop(free):
+        return disk_stop(free)
     if experiment == "e2" and rec.get("status") == "invalid_plan" and run["strategy"] not in design.BASELINES:
         return f"index-use assertion failed in an indexed cell ({rec.get('run_id')})"
     if invalid > 0.05 * total:
@@ -51,7 +92,8 @@ def stop_reason(experiment: str, run: dict, rec: dict, invalid: int, total: int,
 
 
 def run_stage(experiment: str, runs: list[dict], estimate_s: float, *, kind: str = "raw", attest: bool = False,
-              baseline_rounds: int | None = None, log_dir: Path | None = None, execute=None) -> dict:
+              baseline_rounds: int | None = None, log_dir: Path | None = None, execute=None,
+              free_fn=disk_free, logs_fn=container_log_bytes) -> dict:
     from .runs import execute_e2_run, execute_e3_run
     execute = execute or (execute_e2_run if experiment == "e2" else execute_e3_run)
     log_dir = Path(log_dir or ROOT / "results" / experiment / "stage_logs")
@@ -60,7 +102,9 @@ def run_stage(experiment: str, runs: list[dict], estimate_s: float, *, kind: str
     progress = log_dir / f"{stamp}_{kind}_progress.jsonl"
     t0 = time.time()
     invalid, completed, reason, statuses = 0, 0, None, {}
-    for run in runs:
+    logs_start, free_start = logs_fn(), free_fn()
+    reason = disk_stop(free_start)
+    for run in ([] if reason else runs):
         kw = {"attest": attest, "kind": kind}
         if experiment == "e2" and baseline_rounds:
             kw["baseline_rounds"] = baseline_rounds
@@ -74,16 +118,19 @@ def run_stage(experiment: str, runs: list[dict], estimate_s: float, *, kind: str
         with open(progress, "a") as fh:
             fh.write(json.dumps({"order": run.get("order"), "run": run, "status": status, "folder": str(folder),
                                  "elapsed_s": round(elapsed, 1), "abort_reason": rec.get("abort_reason"),
-                                 "failures": rec.get("failures")}) + "\n")
+                                 "failures": rec.get("failures"), "free_bytes": free_fn()}) + "\n")
         print(f"[{experiment}] {completed}/{len(runs)} {status} {Path(folder).name} ({elapsed / 60:.1f} min)",
               flush=True)
-        reason = stop_reason(experiment, run, rec, invalid, len(runs), elapsed, estimate_s)
+        free = free_fn()
+        reason = stop_reason(experiment, run, rec, invalid, len(runs), elapsed, estimate_s, free)
         if reason:
             break
     report = {"experiment": experiment, "kind": kind, "planned": len(runs), "completed": completed,
               "invalid": invalid, "statuses": statuses, "stopped": reason is not None, "stop_reason": reason,
               "elapsed_s": round(time.time() - t0, 1), "estimate_s": estimate_s, "progress_log": str(progress),
-              "raw_folder": str(ROOT / "results" / experiment / kind)}
+              "raw_folder": str(ROOT / "results" / experiment / kind),
+              "disk_free_start": free_start, "disk_free_end": free_fn(),
+              "container_log_bytes_start": logs_start, "container_log_bytes_end": logs_fn()}
     (log_dir / f"{stamp}_{kind}_report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2), flush=True)
     return report
@@ -120,12 +167,15 @@ def main(argv=None) -> int:
     a = sub.add_parser("smoke")
     a.add_argument("--attest-docker-desktop-closed", action="store_true")
     a.add_argument("--only", choices=["e2", "e3"])
+    a.add_argument("--cases", help="comma-separated SMOKE_E2/SMOKE_E3 indices, e.g. e2:0,e2:3")
     a = sub.add_parser("stage")
     a.add_argument("experiment", choices=["e2", "e3"])
     a.add_argument("--reps", type=int, required=True)
     a.add_argument("--estimate-s", type=float, required=True)
     a.add_argument("--counts")
     a.add_argument("--baseline-rounds", type=int)
+    a.add_argument("--scale-reps", type=int, help="repetitions of the 200k E2 cells (default: --reps)")
+    a.add_argument("--kind", choices=["raw", "smoke"], default="raw")
     a.add_argument("--attest-docker-desktop-closed", action="store_true")
     args = p.parse_args(argv)
 
@@ -139,8 +189,10 @@ def main(argv=None) -> int:
     if args.cmd == "smoke":
         from .runs import execute_e2_run, execute_e3_run
         out = []
+        pick = set((args.cases or "").split(",")) - {""}
+        sel = lambda exp, i: not pick or f"{exp}:{i}" in pick  # noqa: E731
         if args.only in (None, "e2"):
-            for r in SMOKE_E2:
+            for r in [r for i, r in enumerate(SMOKE_E2) if sel("e2", i)]:
                 t = time.time()
                 folder, rec = execute_e2_run({**r, "rep": 1, "order": 0}, "smoke",
                                              attest=args.attest_docker_desktop_closed)
@@ -148,7 +200,7 @@ def main(argv=None) -> int:
                             "abort": rec.get("abort_reason"), "folder": str(folder)})
                 print(json.dumps(out[-1]), flush=True)
         if args.only in (None, "e3"):
-            for r in SMOKE_E3:
+            for r in [r for i, r in enumerate(SMOKE_E3) if sel("e3", i)]:
                 t = time.time()
                 folder, rec = execute_e3_run({**r, "rep": 1, "order": 0, "n_docs": design.E3_DEFAULT_COUNT}, "smoke",
                                              attest=args.attest_docker_desktop_closed)
@@ -158,9 +210,10 @@ def main(argv=None) -> int:
                 print(json.dumps(out[-1]), flush=True)
         return 0 if all(o["status"] == "accepted" for o in out) else 1
     if args.cmd == "stage":
-        runs = design.e2_plan(args.reps) if args.experiment == "e2" else design.e3_plan(args.reps, load_counts(args.counts))
+        runs = (design.e2_plan(args.reps, scale_reps=args.scale_reps) if args.experiment == "e2"
+                else design.e3_plan(args.reps, load_counts(args.counts)))
         report = run_stage(args.experiment, runs, args.estimate_s, attest=args.attest_docker_desktop_closed,
-                           baseline_rounds=args.baseline_rounds)
+                           baseline_rounds=args.baseline_rounds, kind=args.kind)
         return 2 if report["stopped"] else 0
     return 1
 

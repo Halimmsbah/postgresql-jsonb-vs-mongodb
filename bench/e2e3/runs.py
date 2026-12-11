@@ -68,7 +68,27 @@ def open_session(engine: str, tgt: str, experiment: str):
     return MongoSession(MongoSettings.from_env(), tgt, experiment)
 
 
+CODE_PATHS = ("bench", "tests", "scripts", ".gitignore")
+
+
+def code_state() -> dict:
+    """Commit of the code that produced the run; raw runs refuse uncommitted code (user rule, 2026-12-11)."""
+    import subprocess
+    root = Path(__file__).resolve().parents[2]
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", *CODE_PATHS], cwd=root, capture_output=True,
+                           text=True).stdout.strip()
+    return {"commit": commit or None, "code_dirty": bool(dirty), "dirty_paths": dirty.splitlines()[:20]}
+
+
+class UncommittedCodeError(RuntimeError):
+    pass
+
+
 def prelude(record: dict, engine: str, docker: Docker, manage_containers: bool, attest: bool) -> dict:
+    record["code"] = code_state()
+    if record.get("kind") == "raw" and (record["code"]["code_dirty"] or not record["code"]["commit"]):
+        raise UncommittedCodeError(f"raw runs need committed code: {record['code']['dirty_paths'][:5]}")
     record["environment"] = environment_record()
     identity = verify_identity(docker)
     record["docker_identity"] = identity
@@ -134,8 +154,9 @@ def execute_e2_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
     if design.STRATEGIES.get(strategy) != engine:
         raise ValueError(f"strategy {strategy} does not belong to {engine}")
     read_env_file(env_file or ENV_FILE)
-    cfg = load_config(size_kb=size, depth=depth, count=design.E2_COUNT, seed=design.SEED)
-    tgt = design.target("e2", size, depth)
+    count = int(run.get("count", design.E2_COUNT))
+    cfg = load_config(size_kb=size, depth=depth, count=count, seed=design.SEED)
+    tgt = design.target("e2", size, depth, count)
     rid = make_run_id("e2", kind, run)
     baseline = strategy in design.BASELINES
     rounds = baseline_rounds if (baseline and baseline_rounds) else (
@@ -168,6 +189,12 @@ def execute_e2_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
         specs = [s for s in build_specs(cfg, include_boundaries=False) if s.kind in design.QUERY_KINDS]
         form = design.pg_form(strategy) if engine == "postgres" else "default"
         reqs = {s.key: session.query_request(s, depth, form) for s in specs}
+        record["query_examples"] = {}
+        for k in design.QUERY_KINDS:
+            ex = reqs[next(s for s in specs if s.kind == k).key]
+            record["query_examples"][k] = (
+                {"sql": ex[0], "params": list(ex[1])} if engine == "postgres"
+                else {"find": tgt, "filter": ex, "sort": {"_id": 1}})
         plan_rows, bad = [], []
         for s in specs:
             summ = session.explain(reqs[s.key])
@@ -384,6 +411,10 @@ def execute_e3_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
         record["warnings"] = record.get("warnings", []) + list(record["validity"]["warnings"])
         record["status"] = "rejected" if failures else "accepted"
         store.write_metadata({"status": "complete", "experiment": "e3", "run_id": rid, "finished_at": _now()})
+        session.close()
+        session = None
+        store.drop_target()                        # D-29: bound disk use (WSL2 disk image lives on C:)
+        record["target_dropped"] = True
     except Exception as exc:
         record["abort_reason"] = f"{type(exc).__name__}: {str(exc)[:500]}"
         step("aborted", reason=record["abort_reason"])

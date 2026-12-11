@@ -135,6 +135,11 @@ class PgSession(PgE1Session):
         row = self.conn.execute("SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd, n_live_tup, n_dead_tup "
                                 "FROM pg_stat_user_tables WHERE relid = %s::regclass", [self.target]).fetchone()
         out["table"] = dict(zip(["n_tup_ins", "n_tup_upd", "n_tup_hot_upd", "n_live_tup", "n_dead_tup"], row or []))
+        row = self.conn.execute("SELECT heap_blks_read, heap_blks_hit, idx_blks_read, idx_blks_hit, toast_blks_read, "
+                                "toast_blks_hit, tidx_blks_read, tidx_blks_hit FROM pg_statio_user_tables "
+                                "WHERE relid = %s::regclass", [self.target]).fetchone()
+        out["statio"] = dict(zip(["heap_blks_read", "heap_blks_hit", "idx_blks_read", "idx_blks_hit", "toast_blks_read",
+                                  "toast_blks_hit", "tidx_blks_read", "tidx_blks_hit"], [int(x or 0) for x in (row or [])]))
         out["checkpointer"] = dict(zip(["num_timed", "num_requested"], self.conn.execute(
             "SELECT num_timed, num_requested FROM pg_stat_checkpointer").fetchone()))
         return out
@@ -219,7 +224,9 @@ class MongoSession(MongoE1Session):
     def explain(self, request) -> dict:
         res = self.db.command("explain", {"find": self.target, "filter": request, "sort": {"_id": 1}},
                               verbosity="executionStats")
-        return design.mongo_plan_summary(res)
+        out = design.mongo_plan_summary(res)
+        out["collection_count"] = self.coll.estimated_document_count()
+        return out
 
     def counters(self) -> dict:
         st = self.client.admin.command("serverStatus")

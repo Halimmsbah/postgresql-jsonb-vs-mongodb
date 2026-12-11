@@ -24,3 +24,6 @@ results/*.jsonl
 .DS_Store
 .vscode/
 .idea/
+# E2/E3 raw results, smoke runs and stage logs (never commit, as E1)
+results/e2/
+results/e3/

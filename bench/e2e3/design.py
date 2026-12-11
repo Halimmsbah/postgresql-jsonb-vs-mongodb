@@ -31,14 +31,22 @@ def check_target(experiment: str, name: str) -> str:
     return name
 
 
-def target(experiment: str, size_kb: int, depth: int) -> str:
-    return check_target(experiment, f"{experiment}_s{int(size_kb)}kb_d{int(depth)}")
+def target(experiment: str, size_kb: int, depth: int, count: int | None = None) -> str:
+    """e2_s1kb_d5 (20k grid) or e2_s1kb_d5_n200k (scale cells); E3 targets never carry a count."""
+    base = f"{experiment}_s{int(size_kb)}kb_d{int(depth)}"
+    if experiment == "e2" and count not in (None, E2_COUNT):
+        if count % 1000:
+            raise ValueError("scale counts must be whole thousands")
+        base += f"_n{count // 1000}k"
+    return check_target(experiment, base)
 
 
 # ------------------------------------------------------------------ E2 grid
 E2_SIZES = (1, 16)
 E2_DEPTHS = (1, 5)
 E2_COUNT = 20_000
+E2_SCALE_COUNT = 200_000         # D-27: 1 KiB only, depths 1 and 5
+E2_SCALE_SIZES = (1,)
 SEED = 42
 PAIRS = {"none": {"postgres": "P0", "mongo": "M0"},
          "a": {"postgres": "PA", "mongo": "MA"},
@@ -95,20 +103,28 @@ def engine_order(rep: int) -> tuple[str, str]:
     return ("postgres", "mongo") if rep % 2 == 1 else ("mongo", "postgres")
 
 
-def e2_plan(reps: int, seed: int = SEED) -> list[dict]:
-    """Repetition-major run list; cell order shuffled per repetition (seed + rep), engine order by rep."""
-    cells = [(s, d, p) for s in E2_SIZES for d in E2_DEPTHS for p in PAIRS]
+def e2_cells() -> list[tuple[int, int, int, str]]:
+    """(count, size_kb, depth, pair) for the 20k grid and the 200k scale cells."""
+    cells = [(E2_COUNT, s, d, p) for s in E2_SIZES for d in E2_DEPTHS for p in PAIRS]
+    cells += [(E2_SCALE_COUNT, s, d, p) for s in E2_SCALE_SIZES for d in E2_DEPTHS for p in PAIRS]
+    return cells
+
+
+def e2_plan(reps: int, seed: int = SEED, scale_reps: int | None = None) -> list[dict]:
+    """Repetition-major run list; cell order shuffled per repetition (seed + rep), engine order by rep.
+    The 200k scale cells run in repetitions 1..scale_reps (default: all)."""
+    scale_reps = reps if scale_reps is None else scale_reps
     runs = []
     for rep in range(1, reps + 1):
-        order = list(cells)
+        order = [c for c in e2_cells() if c[0] == E2_COUNT or rep <= scale_reps]
         random.Random(seed + rep).shuffle(order)
-        for size, depth, pair in order:
+        for count, size, depth, pair in order:
             for engine in engine_order(rep):
                 strategy = PAIRS[pair].get(engine)
                 if strategy is None:
                     continue
-                runs.append({"experiment": "e2", "rep": rep, "size_kb": size, "depth": depth, "pair": pair,
-                             "engine": engine, "strategy": strategy})
+                runs.append({"experiment": "e2", "rep": rep, "count": count, "size_kb": size, "depth": depth,
+                             "pair": pair, "engine": engine, "strategy": strategy})
     for i, r in enumerate(runs, 1):
         r["order"] = i
     return runs
@@ -206,5 +222,11 @@ def index_used(engine: str, strategy: str, summary: dict) -> bool:
     if strategy in BASELINES:
         if engine == "postgres":
             return not [i for i in summary["indexes"] if i.startswith("e2idx_")]
-        return "COLLSCAN" in summary["stages"] and not [i for i in summary["indexes"] if i != "_id_"]
+        # A full scan: COLLSCAN, or (with sort on _id) a full walk of the _id_ index; never a secondary index.
+        if [i for i in summary["indexes"] if i != "_id_"]:
+            return False
+        if "COLLSCAN" in summary["stages"]:
+            return True
+        n = summary.get("collection_count")
+        return n is not None and summary.get("totalDocsExamined") == n
     return name in summary["indexes"]

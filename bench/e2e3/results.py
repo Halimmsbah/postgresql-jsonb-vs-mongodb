@@ -23,7 +23,9 @@ KINDS = ("raw", "smoke")
 def run_id(experiment: str, kind: str, run: dict) -> str:
     stamp = time.strftime("%Y%m%dT%H%M%S")
     if experiment == "e2":
-        tail = f"s{run['size_kb']}kb_d{run['depth']}_{run['strategy']}_r{run['rep']}"
+        n = run.get("count", 20_000)
+        scale = "" if n == 20_000 else f"_n{n // 1000}k"
+        tail = f"s{run['size_kb']}kb_d{run['depth']}{scale}_{run['strategy']}_r{run['rep']}"
     else:
         tail = f"s{run['size_kb']}kb_d{run['depth']}_b{run['batch']}_{run['index']}_{run['method']}_r{run['rep']}"
     return f"{stamp}_{experiment}_{kind}_{tail}"

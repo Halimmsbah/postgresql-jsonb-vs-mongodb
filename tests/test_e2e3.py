@@ -19,6 +19,8 @@ class Targets(unittest.TestCase):
     def test_only_e2_e3_names(self):
         self.assertEqual(design.target("e2", 16, 5), "e2_s16kb_d5")
         self.assertEqual(design.target("e3", 1, 1), "e3_s1kb_d1")
+        self.assertEqual(design.target("e2", 1, 5, 200_000), "e2_s1kb_d5_n200k")
+        self.assertEqual(design.target("e2", 1, 5, 20_000), "e2_s1kb_d5")
         for exp, bad in (("e2", "e1test_s1kb_d1"), ("e2", "m2test_d3_plan"), ("e3", "benchmark_documents"),
                          ("e2", "e3_s1kb_d1"), ("e3", "benchmark_metadata"), ("e4", "e4_x")):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -37,7 +39,10 @@ class Targets(unittest.TestCase):
 class Grids(unittest.TestCase):
     def test_e2_plan_size_and_order(self):
         runs = design.e2_plan(5)
-        self.assertEqual(len(runs), 5 * 4 * 7)
+        self.assertEqual(len(runs), 5 * 6 * 7)
+        self.assertEqual(len(design.e2_plan(5, scale_reps=3)), 5 * 4 * 7 + 3 * 2 * 7)
+        scale = [r for r in runs if r["count"] == 200_000]
+        self.assertEqual({(r["size_kb"], r["depth"]) for r in scale}, {(1, 1), (1, 5)})
         self.assertEqual([r["order"] for r in runs], list(range(1, len(runs) + 1)))
         self.assertEqual({r["strategy"] for r in runs}, set(design.STRATEGIES))
         reps = [r["rep"] for r in runs]
@@ -97,6 +102,10 @@ class Indexes(unittest.TestCase):
             "stage": "COLLSCAN"}}}})
         self.assertTrue(design.index_used("mongo", "M0", coll))
         self.assertFalse(design.index_used("mongo", "M0", m))
+        idwalk = {"stages": ["FETCH", "IXSCAN"], "indexes": ["_id_"], "totalDocsExamined": 20000,
+                  "collection_count": 20000}
+        self.assertTrue(design.index_used("mongo", "M0", idwalk))
+        self.assertFalse(design.index_used("mongo", "M0", {**idwalk, "totalDocsExamined": 20}))
 
 
 def fake_pg(wal_timing="on"):
@@ -180,6 +189,19 @@ class Stage(unittest.TestCase):
         self.assertIn("5 %", stop_reason("e3", {}, {"status": "rejected"}, 6, 100, 10, 100))
         self.assertIsNone(stop_reason("e3", {}, {"status": "rejected"}, 5, 100, 10, 100))
         self.assertIn("estimate", stop_reason("e3", {}, {"status": "accepted"}, 0, 100, 151, 100))
+        self.assertIn("below 5 GB", stop_reason("e3", {}, {"status": "accepted"}, 0, 100, 1, 100,
+                                                {"/mnt/c": 4 * 1024 ** 3, "/": 10 ** 12}))
+        self.assertIsNone(stop_reason("e3", {}, {"status": "accepted"}, 0, 100, 1, 100, {"/mnt/c": 6 * 1024 ** 3}))
+        self.assertEqual(stop_reason("e2", {"strategy": "PA"}, {"status": "aborted",
+                         "abort_reason": "UncommittedCodeError: x"}, 0, 100, 1, 100), "uncommitted code")
+
+    def test_low_disk_stops_before_first_run(self):
+        calls = []
+        with tempfile.TemporaryDirectory(dir=failclosed.tmp_root()) as d:
+            rep = run_stage("e3", [{"order": 1}], 3600, log_dir=Path(d), execute=lambda r, **k: calls.append(r),
+                            free_fn=lambda: {"/mnt/c": 1}, logs_fn=lambda: {})
+        self.assertTrue(rep["stopped"])
+        self.assertEqual(calls, [])
 
     def test_run_stage_stops_and_reports(self):
         calls = []
@@ -190,7 +212,8 @@ class Stage(unittest.TestCase):
             return Path("/nonexistent") / str(run["order"]), {"status": status, "run_id": str(run["order"])}
         runs = [{"order": i, "strategy": "PA"} for i in range(1, 6)]
         with tempfile.TemporaryDirectory(dir=failclosed.tmp_root()) as d:
-            rep = run_stage("e2", runs, 3600, log_dir=Path(d), execute=fake)
+            rep = run_stage("e2", runs, 3600, log_dir=Path(d), execute=fake, free_fn=lambda: {"/": 10 ** 12},
+                            logs_fn=lambda: {})
             self.assertTrue(rep["stopped"])
             self.assertEqual(rep["completed"], 2)
             self.assertEqual(len(calls), 2)
