@@ -1,0 +1,14 @@
+3c43c4e Review fix 8: III-J defines E2/E3 PostgreSQL/MongoDB ratio (D-51)
+
+diff --git a/docs/paper/sections/03_research_methodology.md b/docs/paper/sections/03_research_methodology.md
+index 28fc9da..44e0954 100644
+--- a/docs/paper/sections/03_research_methodology.md
++++ b/docs/paper/sections/03_research_methodology.md
+@@ -156,7 +156,7 @@ In the measured query phase, each round executed the 100 Q1 parameters followed
+
+**Repetitions and run order.** The 20,000-document datasets were run five times and the 200,000-document datasets three times, giving 182 runs. Unlike E1, the run plan was repetition-major. All cells of the first repetition ran first, in an order shuffled with seed 42 plus the repetition number, followed by the second repetition, and so on. Engine order alternated between repetitions. The repetitions of a cell were therefore not consecutive in time. E2 ran on 11 December 2026 from 15:37 to 19:28, using benchmark code commit `bd4124a`.
+
+**Analysis.** Latency values are medians of the per-run P50 or P99 across repetitions, as in E1. A PostgreSQL/MongoDB comparison of corresponding configurations (PG-0/MG-0, PG-1/MG-1 and PG-2/MG-2) is classified as inconclusive when the faster system differs between repetitions. {+Where a PostgreSQL/MongoDB ratio is reported for E2 or E3, it is the median of the paired per-repetition ratios, with their minimum and maximum.+} After the run, a review of update latency identified a contiguous time window. Every run with plan orders 29 to 79 (51 runs, started between 16:18 and 17:34), and no run outside that range, had an update P50 more than 1.35 times the system's typical value (Section IV-G6). These runs were flagged, not excluded. The primary analysis uses all accepted runs, and a sensitivity analysis repeats the same statistics without the window runs. A result is reported without qualification only if it holds in both analyses; otherwise the difference is stated.
+
+## K. Bulk-Insertion Experiment (E3) Design
+

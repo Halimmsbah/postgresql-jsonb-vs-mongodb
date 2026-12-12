@@ -1,0 +1,14 @@
+eb12d1c Review fix 7: VI-C depth and path length of indexed fields in E2
+
+diff --git a/docs/paper/sections/06_limitations_and_threats.md b/docs/paper/sections/06_limitations_and_threats.md
+index 26f3548..286d524 100644
+--- a/docs/paper/sections/06_limitations_and_threats.md
++++ b/docs/paper/sections/06_limitations_and_threats.md
+@@ -44,6 +44,7 @@ E2 adds three construct limitations.
+- **Baseline plan shapes.** The baseline queries were executed differently by design. PostgreSQL scanned the table and then sorted the result, whereas MongoDB walked its `_id_` index and returned the documents in identifier order without a sort (Section III-J). The baseline comparison therefore includes this difference in plan shape, not only the cost of the scan.
+- **Query forms.** PG-GIN used the containment form of the queries, whereas the other PostgreSQL configurations used path extraction. Its comparison with them therefore involves two query forms as well as two index types.
+- **Updated fields.** The update-overhead measure applies to updates of fields that the B-tree and MongoDB indexes do not cover, and is measured at the median only.
+{+- **Depth and path length.** The indexed fields lie at the deepest level of the document (Section III-J), so in E2 depth changes both the number of values per document and the path length of the indexed fields. The depth observations in Section V-E reflect both.+}
+
+In E3, the insertion rate includes serialization of each batch in the client driver.
+
