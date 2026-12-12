@@ -48,19 +48,25 @@ Objectives 1 and 2 correspond to RQ1, Objective 3 to RQ2 and Objective 4 to RQ3;
 
 ## F. Scope of the Reported Experiments
 
-The research questions are addressed through three experiments that share one benchmark framework and dataset generator. Experiment E1 measures primary-key point reads and point updates under a read-only, a read-mostly (95% reads) and an update-heavy (50% reads) workload, for document sizes of 1, 4 and 16 KiB and nesting depths of 1, 3 and 5, with only the primary-key index present; it addresses the read and update parts of RQ1 and RQ3. Experiment E2, which evaluates secondary indexing strategies and their query-performance and storage trade-offs (RQ2), and experiment E3, which evaluates bulk insertion (the insertion part of RQ1), are designed within the same framework. This paper reports the results of E1 only; no results of E2 or E3 are presented or implied.
+The research questions are addressed through three experiments that share one testbed, benchmark framework and dataset generator:
+- **E1** measures primary-key point reads and point updates under three workloads: read-only, read-mostly (95% reads) and update-heavy (50% reads). It covers document sizes of 1, 4 and 16 KiB and nesting depths of 1, 3 and 5, with only the primary-key index present, and addresses the read and update parts of RQ1, and RQ3.
+- **E2** evaluates secondary-index configurations for equality queries on one and two document fields. It uses 1 and 16 KiB documents at depths 1 and 5, with 20,000 and 200,000 documents. It measures query latency, index size, index build time and update latency with each index present, and addresses RQ2.
+- **E3** measures bulk insertion with two PostgreSQL methods and one MongoDB method. It covers two batch sizes, all nine combinations of size and depth, and two index states, and addresses the insertion part of RQ1.
+
+All experiments use a single client on a single host and report descriptive statistics across repetitions.
 
 ## G. Research Contributions
 
 This research provides an experimental comparison of PostgreSQL JSONB and MongoDB through a controlled benchmark design. Its contributions are:
 
-1. **Controlled comparison framework:** A benchmark framework that evaluates both systems on identical, deterministically generated document datasets, with logically equivalent operations, identical operation schedules, explicitly configured durability settings and validation of the stored data before and after each run.
-2. **Document-structure evaluation:** An evaluation of the effects of document size and nesting depth on read and update performance (E1), with insertion performance to be addressed by E3.
-3. **Workload-based evaluation:** An assessment of performance under read-only, read-mostly and update-heavy workload compositions (E1).
-4. **Empirical analysis:** A comparative analysis of throughput and operation latency across the evaluated conditions that reports run-to-run variability alongside central values, rather than single summary figures.
+1. **Controlled comparison framework:** A benchmark framework that evaluates both systems on identical, deterministically generated document datasets. It uses logically equivalent operations, identical operation schedules and explicitly configured durability settings. Stored data is validated before and after each run, and the query plan of every indexed query is recorded and checked.
+2. **Document-structure evaluation:** An evaluation of the effects of document size and nesting depth on read and update performance (E1), insertion performance (E3) and index size (E2).
+3. **Indexing evaluation:** A comparison of single-field, compound and GIN indexes for equality queries at two selectivities and two collection sizes, including index size, build time and update latency with each index present (E2).
+4. **Workload-based evaluation:** An assessment of performance under read-only, read-mostly and update-heavy workload compositions (E1).
+5. **Empirical analysis:** A comparative analysis of throughput and latency across the evaluated conditions. It reports run-to-run variability, inconclusive comparisons and a time-clustered latency elevation alongside central values, with a sensitivity analysis where a subset of runs is affected, rather than single summary figures.
 
 The findings are intended to provide practical evidence on the performance trade-offs between a document-oriented database and a relational database with native JSON document support, within the evaluated conditions; they do not establish general superiority of either system.
 
 ## H. Paper Organization
 
-The remainder of this paper is organized as follows. Section II presents background and related work on document-oriented databases, PostgreSQL JSONB, MongoDB and relevant performance-evaluation studies. Section III describes the methodology of E1, including the benchmark environment, database configuration, dataset generation, workload definitions, measurement procedures and run validation. Section IV presents the experimental results of E1. Section V discusses the findings and their implications. Section VI addresses threats to validity and the limitations of the study. Finally, Section VII concludes the paper and outlines directions for future research.
+The remainder of this paper is organized as follows. Section II presents background and related work on document-oriented databases, PostgreSQL JSONB, MongoDB and relevant performance-evaluation studies. Section III describes the methodology: the shared benchmark environment, database configuration and dataset generation, the E1 workloads, measurement procedures and run validation, and the designs of E2 and E3. Section IV presents the results of E1, E2 and E3. Section V discusses the findings and their implications. Section VI addresses threats to validity and the limitations of the study. Finally, Section VII concludes the paper and outlines directions for future research.
