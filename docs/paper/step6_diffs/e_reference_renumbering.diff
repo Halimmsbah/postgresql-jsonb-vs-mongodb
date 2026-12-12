@@ -1,0 +1,412 @@
+bb6659b Step 6e: references renumbered by first citation (IEEE); all in-text citations updated and checked
+
+diff --git a/docs/paper/sections/02_background_related_work.md b/docs/paper/sections/02_background_related_work.md
+index 6721702..3722c2c 100644
+--- a/docs/paper/sections/02_background_related_work.md
++++ b/docs/paper/sections/02_background_related_work.md
+@@ -47,39 +47,39 @@ Taken together, these studies indicate that indexing strategies should be charac
+
+## E. Workload Characterization and Database Benchmarking
+
+Database benchmarking compares systems under defined conditions: identical data, clearly specified operations, comparable execution environments and stated performance metrics. The Yahoo! Cloud Serving Benchmark (YCSB) [-[22]-]{+[16]+} was introduced to facilitate performance comparisons of cloud data serving systems. It defines a core set of workloads, including an update-heavy workload with 50% reads and 50% updates (A), a read-heavy workload with 95% reads and 5% updates (B) and a read-only workload (C), all selecting records with a Zipfian distribution. Raasveldt et al. [-[24]-]{+[17]+} showed that benchmark results can be influenced, by accident or on purpose, to favor one system. They describe common pitfalls in database performance comparisons, among them non-reproducible experiments, comparing systems that do not perform the same functionality, failing to distinguish cold, warm and hot runs, and ignoring preprocessing time, and they give a checklist for fair benchmarking. Workload composition is particularly important, because the cost of an update differs from that of a read in both systems. In PostgreSQL, indexed expressions must be recomputed for every update that is not performed as a heap-only tuple (HOT) update [10]. In MongoDB, an update maintains the indexes whose keys it affects [13]. The relative performance of the two systems may therefore change as the proportion of updates increases.
+
+Configuration choices can also strongly affect measured performance. Ferreira et al. [-[16]-]{+[18]+} used the Yahoo! Cloud Serving Benchmark (YCSB) to evaluate Cassandra, MongoDB and Redis under different consistency configurations in a multi-region cloud deployment. They reported substantial degradation under strong consistency settings: in specific workloads, Cassandra processed up to 95% fewer operations per second, and Redis execution times were more than 20 times longer. Although PostgreSQL was not evaluated and the deployment was distributed, the study indicates that consistency settings can strongly affect measured performance and should therefore be reported explicitly when benchmark results are interpreted.
+
+The choice of metric shapes a comparison as well. Fotache et al. [-[17]-]{+[19]+} compared distributed PostgreSQL/Citus and MongoDB clusters of 3, 6 and 9 nodes on TPC-H data at 0.01 GB and 0.1 GB, converted to a denormalized JSON schema for MongoDB. They executed 296 SQL queries, mapped to the MongoDB Aggregation Framework, and recorded whether each query completed within a 10-minute timeout, rather than measuring execution time.
+
+Throughput and latency are complementary measures. Throughput is the number of operations completed per unit of time, whereas latency is the time required to complete an individual operation. Reporting both gives a more complete description of system behavior, particularly when the workload composition changes.
+
+The present research adopts this workload-oriented perspective. Its first experiment, E1, uses the read-to-update proportions of YCSB workloads A, B and C [-[22]-]{+[16]+} for primary-key reads and updates, but selects documents uniformly rather than with a Zipfian distribution, and varies document size and nesting depth as controlled factors (Section III-E).
+
+## F. Recent Comparative Experimental Studies
+
+Benchmarks designed specifically for JSON data also vary document characteristics. Belloni et al. [-[23]-]{+[20]+} specified DeepBench, an extensible and scalable benchmark for nested JSON data and queries over JSON documents. It provides configurable domain-independent scale levels, such as document size and the number of concurrent users, and JSON-specific scale levels, such as object and array nesting. Its authors evaluated well-known document stores with a prototype implementation.
+
+The recent studies reviewed here that compare PostgreSQL and MongoDB directly differ considerably in their experimental configurations.
+
+Urnikienė et al. [-[18]-]{+[21]+} compared the read performance of PostgreSQL 17.5 and MongoDB 7.0.14 for e-commerce filtering and analytical queries. They used identical synthetic datasets of up to 300,000 products on a single, resource-constrained host with default configurations, ran six query types 15 times each, and used mostly non-indexed data. PostgreSQL showed 65–80% shorter execution times for multi-criteria queries and was 1.6 to 15.1 times faster for complex analytical queries, depending on query type and data volume, whereas MongoDB required approximately 33% less disk space. A minimal indexed validation indicated the same trends. The authors interpret their results as favoring normalized relational schemas for read-heavy analytical e-commerce workloads, and they identify broader indexing strategies and write-intensive workloads as future work [-[18].-]{+[21].+} The study does not vary document size, nesting depth or the read-to-update ratio.
+
+Pandiangan and Tjahjono [-[19]-]{+[22]+} compared PostgreSQL 17 (JSONB) and MongoDB 8.0 (BSON) on 150,346 nested documents from the Yelp Open Dataset. Each system ran in a Docker container limited to 2 CPU cores and 2 GB of RAM, and all requests passed through a FastAPI service. Nested reads and a mixed read–update workload were applied at 5 to 512 concurrent virtual users, with three repetitions per run. Both systems performed equally under light load. Beyond saturation, PostgreSQL achieved lower 99th-percentile latency (1,683 ms versus 3,022 ms at 512 virtual users) and higher throughput. The authors note that PostgreSQL used sequential scans instead of its expression indexes in the main runs, so the two systems' query plans were not equivalent. They also note that their dataset contained medium-sized documents with shallow nesting and lacked a flat-document control, so the effect of nesting could not be separated. They conclude that their findings describe complete application stacks rather than the JSONB and BSON formats alone [-[19].-]{+[22].+}
+
+Overall, these studies show that comparisons of PostgreSQL and MongoDB depend strongly on the workload, the data representation (normalized relational tables, JSONB or BSON), the indexing configuration and resulting query plans, the concurrency level and the layer at which latency is measured. Their results therefore cannot be generalized directly to conditions that differ substantially from those of the original studies.
+
+## G. Research Positioning and Identified Gap
+
+The studies reviewed above, published in 2025 and 2026, indicate that measured database performance depends on the data, the workload and the system configuration [-[14]–[19];-]{+[14], [15], [18], [19], [21], [22];+} the direct comparisons among them show that the relative performance of PostgreSQL and MongoDB varies with these conditions [-[17]–[19].-]{+[19], [21], [22].+} They also differ in their objectives:
+
+* read-only analytical queries on mostly non-indexed e-commerce data [-[18];-]{+[21];+}
+* application-level concurrency on a single real-world nested dataset [-[19];-]{+[22];+}
+* JSON storage and indexing within PostgreSQL only [14], [15];
+* consistency settings in distributed NoSQL systems [-[16];-]{+[18];+}
+* query completion in distributed clusters [-[17].-]{+[19].+}
+
+Document size and nesting depth have been treated as configurable scale levels in a JSON benchmark [-[23].-]{+[20].+} Among the reviewed direct comparisons of PostgreSQL and MongoDB [-[17]–[19],-]{+[19], [21], [22],+} however, none varies document size and nesting depth as controlled factors on identical data, or combines them with systematically varied read-to-update ratios, paired index configurations and insertion methods. Pandiangan and Tjahjono [-[19]-]{+[22]+} indexed the same fields in both systems under a common workload, but with one index configuration per system plus a PostgreSQL sensitivity test; none of the reviewed studies systematically compares alternative `jsonb` indexing strategies with MongoDB single-field and compound indexes across a common query set. Two of the studies explicitly identify related aspects as open: Urnikienė et al. name write-intensive workloads and broader indexing strategies as future work [-[18],-]{+[21],+} and Pandiangan and Tjahjono could not separate the effect of nesting in their dataset [-[19].-]{+[22].+} This review covers recent studies and is not exhaustive; the gap is therefore stated with respect to the reviewed literature, not as the absence of any prior work.
+
+This research is designed as a controlled experimental comparison of PostgreSQL JSONB and MongoDB along three dimensions:
+
+@@ -121,20 +121,20 @@ The experimental design separates these dimensions into three experiments, so th
+
+[15] D. Y. Zolotukhina, "Comparative analysis of indexing strategies in PostgreSQL under various load scenarios," *Software Systems and Computational Methods*, no. 1, pp. 21–31, 2025, doi: 10.7256/2454-0714.2025.1.73138.
+
+[16][-S. Ferreira, J. Mendonça,-] B. [-Nogueira, W. Tiengo, and-]{+F. Cooper, A. Silberstein,+} E. [-Andrade,-]{+Tam, R. Ramakrishnan, and R. Sears,+} "Benchmarking [-consistency levels of cloud-distributed NoSQL databases using-]{+cloud serving systems with+} YCSB," [-*IEEE Access*, vol. 13,-]{+in *Proc. 1st ACM Symp. Cloud Computing (SoCC '10)*, Indianapolis, IN, USA, 2010,+} pp. [-63428–63438, 2025,-]{+143–154,+} doi: [-10.1109/ACCESS.2025.3558923.-]{+10.1145/1807128.1807152.+}
+
+[17] M. [-Fotache, C. Badea, M.-I. Cluci,-]{+Raasveldt, P. Holanda, T. Gubner,+} and [-C.-Ș. Eșanu, "Query completion for small-scale distributed databases-]{+H. Mühleisen, "Fair benchmarking considered difficult: Common pitfalls+} in [-PostgreSQL and MongoDB," *Database-]{+database performance testing," in *Proc. 7th Int. Workshop on Testing Database+} Systems [-Journal*, vol. 16, no. 1,-]{+(DBTest '18)*, Houston, TX, USA, 2018,+} pp. [-11–27, 2025. [Online]. Available: https://www.dbjournal.ro/archive/36/36_2.pdf-]{+1–6, doi: 10.1145/3209950.3209955.+}
+
+[18][-J. Urnikienė, V. Steponavičienė, and-] S. [-Atanasov, "Comparative read performance analysis of PostgreSQL-]{+Ferreira, J. Mendonça, B. Nogueira, W. Tiengo,+} and [-MongoDB in e-commerce: An empirical study-]{+E. Andrade, "Benchmarking consistency levels+} of [-filtering and analytical queries," *Big Data and Cognitive Computing*,-]{+cloud-distributed NoSQL databases using YCSB," *IEEE Access*,+} vol. [-10, no. 2, Art. no. 66, 2026,-]{+13, pp. 63428–63438, 2025,+} doi: [-10.3390/bdcc10020066.-]{+10.1109/ACCESS.2025.3558923.+}
+
+[19][-D. Pandiangan and L.-] M. [-Tjahjono, "Comparative benchmarking of PostgreSQL-]{+Fotache, C. Badea, M.-I. Cluci,+} and [-MongoDB-]{+C.-Ș. Eșanu, "Query completion+} for [-nested document workloads under high concurrency," *Edumatic: Jurnal Pendidikan Informatika*,-]{+small-scale distributed databases in PostgreSQL and MongoDB," *Database Systems Journal*,+} vol. [-10,-]{+16,+} no. [-3,-]{+1,+} pp. [-709–718, 2026, doi: 10.29408/edumatic.v10i3.37210.-]{+11–27, 2025.+} [Online]. Available: [-https://e-journal.hamzanwadi.ac.id/index.php/edumatic/article/view/37210-]{+https://www.dbjournal.ro/archive/36/36_2.pdf+}
+
+[20] [-PostgreSQL Global Development Group, "19.4. Resource Consumption," *PostgreSQL 19 Documentation*. Accessed: Dec. 6, 2026. [Online]. Available: https://www.postgresql.org/docs/19/runtime-config-resource.html-]{+S. Belloni, D. Ritter, M. Schröder, and N. Rörup, "DeepBench: Benchmarking JSON document stores," in *Proc. 9th Int. Workshop on Testing Database Systems (DBTest '22)*, Philadelphia, PA, USA, 2022, pp. 1–9, doi: 10.1145/3531348.3532176.+}
+
+[21] {+J. Urnikienė, V. Steponavičienė, and S. Atanasov, "Comparative read performance analysis of+} PostgreSQL [-Global Development Group, "19.7. Query Planning," *PostgreSQL 19 Documentation*. Accessed: Dec. 6, 2026. [Online]. Available: https://www.postgresql.org/docs/19/runtime-config-query.html-]{+and MongoDB in e-commerce: An empirical study of filtering and analytical queries," *Big Data and Cognitive Computing*, vol. 10, no. 2, Art. no. 66, 2026, doi: 10.3390/bdcc10020066.+}
+
+[22] [-B. F. Cooper, A. Silberstein, E. Tam, R. Ramakrishnan,-]{+D. Pandiangan+} and [-R. Sears, "Benchmarking cloud serving systems with YCSB," in *Proc. 1st ACM Symp. Cloud Computing (SoCC '10)*, Indianapolis, IN, USA, 2010,-]{+L. M. Tjahjono, "Comparative benchmarking of PostgreSQL and MongoDB for nested document workloads under high concurrency," *Edumatic: Jurnal Pendidikan Informatika*, vol. 10, no. 3,+} pp. [-143–154,-]{+709–718, 2026,+} doi: [-10.1145/1807128.1807152.-]{+10.29408/edumatic.v10i3.37210. [Online]. Available: https://e-journal.hamzanwadi.ac.id/index.php/edumatic/article/view/37210+}
+
+[23] [-S. Belloni, D. Ritter, M. Schröder, and N. Rörup, "DeepBench: Benchmarking JSON document stores," in *Proc. 9th Int. Workshop on Testing Database Systems (DBTest '22)*, Philadelphia, PA, USA, 2022, pp. 1–9, doi: 10.1145/3531348.3532176.-]{+PostgreSQL Global Development Group, "19.4. Resource Consumption," *PostgreSQL 19 Documentation*. Accessed: Dec. 6, 2026. [Online]. Available: https://www.postgresql.org/docs/19/runtime-config-resource.html+}
+
+[24] [-M. Raasveldt, P. Holanda, T. Gubner, and H. Mühleisen, "Fair benchmarking considered difficult: Common pitfalls in database performance testing," in *Proc. 7th Int. Workshop on Testing Database Systems (DBTest '18)*, Houston, TX, USA, 2018, pp. 1–6, doi: 10.1145/3209950.3209955.-]{+PostgreSQL Global Development Group, "19.7. Query Planning," *PostgreSQL 19 Documentation*. Accessed: Dec. 6, 2026. [Online]. Available: https://www.postgresql.org/docs/19/runtime-config-query.html+}
+diff --git a/docs/paper/sections/02_background_related_work.original_draft.md b/docs/paper/sections/02_background_related_work.original_draft.md
+new file mode 100644
+index 0000000..cb73569
+--- /dev/null
++++ b/docs/paper/sections/02_background_related_work.original_draft.md
+@@ -0,0 +1,86 @@
+{+<!-- BACKUP: original Section II draft as supplied by the author on 2026-12-06 (pasted into the session; no prior repository copy existed). Preserved verbatim, unreviewed. Do not edit. -->+}
+
+{+II. BACKGROUND AND RELATED WORK+}
+{+A. Document-Oriented and Semi-Structured Data+}
+{+Semi-structured data represents information that does not necessarily follow a rigid relational schema. JSON (JavaScript Object Notation) is widely used to represent such data through key-value pairs, nested objects, and arrays. This structure allows related attributes to be grouped within a single document and provides flexibility when application data evolves over time.+}
+{+Document-oriented database systems organize records as documents, commonly grouped into collections. Individual documents may contain different fields and hierarchical structures, depending on application requirements. This flexibility can simplify the representation of complex entities; however, it also introduces performance considerations related to document size, nesting depth, field access, and update operations.+}
+{+The physical representation of semi-structured data can influence storage requirements and query execution. In particular, increasing document size may affect the amount of data read, transferred, and processed, while deeper nesting can influence the complexity of accessing specific attributes. These effects are not necessarily identical across database systems because their internal storage representations and execution mechanisms differ.+}
+{+Recent experimental work has continued to investigate these issues through comparisons of relational and document-oriented database systems. Urnikienė et al. [1], for example, evaluated PostgreSQL and MongoDB using identical datasets in an e-commerce context, examining filtering and analytical query performance under different data volumes. Their work illustrates the importance of evaluating database behavior under defined application workloads rather than assuming that one database model is consistently more efficient than another.+}
+{+B. PostgreSQL JSONB+}
+{+PostgreSQL is a relational database management system that supports semi-structured data through its native `JSON` and `JSONB` data types. Although both types accept JSON input, they differ in their internal representation and processing behavior.+}
+{+The `JSON` type stores the input text representation, whereas `JSONB` stores JSON data in a decomposed binary format. This representation requires conversion during insertion but avoids reparsing the original JSON text during subsequent processing. PostgreSQL provides JSONB-specific operators and functions for accessing, querying, and modifying document contents [2].+}
+{+JSONB supports several indexing approaches. One important mechanism is the Generalized Inverted Index (GIN), which can accelerate searches involving document keys and key-value pairs. PostgreSQL provides two principal GIN operator classes:+}
+
+{+* `jsonb_ops`: The default operator class, supporting key-existence operators, containment operations, and JSONPath match operators.+}
+{+* `jsonb_path_ops`: A more specialized operator class supporting containment and JSONPath match operations, with different performance and flexibility characteristics.+}
+
+{+PostgreSQL also supports B-tree expression indexes on extracted JSONB fields. These indexes can be useful when queries repeatedly filter or sort using particular document attributes. The appropriate index type depends on the query operators and expressions being evaluated [2].+}
+{+The flexibility of JSONB therefore allows relational database applications to store and query document-oriented data while retaining PostgreSQL's relational capabilities. However, performance depends on the document structure, query formulation, and selected indexing strategy.+}
+{+C. MongoDB BSON+}
+{+MongoDB is a document-oriented database management system that stores records as BSON documents. BSON, or Binary JSON, is a binary representation of JSON that supports additional data types and provides the document representation used by MongoDB [3].+}
+{+MongoDB documents consist of field-value pairs and may contain embedded documents and arrays. This structure allows related information to be represented hierarchically within a single document. Applications can access nested attributes through dot notation and use document-specific operations to query or modify fields [3].+}
+{+MongoDB provides several index types for document fields, including:+}
+
+{+* Single-field indexes: Indexes based on one document field.+}
+{+* Compound indexes: Indexes that combine multiple fields in a specified order.+}
+{+* Multikey indexes: Indexes designed for fields containing arrays.+}
+{+* Indexes on embedded fields: Indexes targeting fields within nested documents.+}
+
+{+Compound indexes are particularly relevant to queries involving multiple predicates. Their field order determines which queries and field prefixes can efficiently use the index. Consequently, index design must consider the structure of the query workload rather than only the number of indexed fields [4].+}
+{+Indexes also introduce storage and write-maintenance costs. MongoDB documentation explains that insert and update operations may require corresponding index entries to be maintained. The resulting overhead makes indexing a trade-off between query performance and write efficiency [5].+}
+{+D. Indexing Strategies and Performance Trade-offs+}
+{+Indexing is a fundamental mechanism for improving query performance by reducing the amount of data examined during query execution. Without an appropriate index, database systems may need to scan a substantial portion of a table or collection to identify matching records.+}
+{+PostgreSQL and MongoDB provide different indexing mechanisms for document-oriented data. PostgreSQL supports GIN indexes for JSONB containment and key-existence operations, as well as B-tree indexes on extracted JSONB expressions. MongoDB supports indexes on individual fields, embedded fields, arrays, and combinations of fields through compound indexes [2], [4].+}
+{+The effectiveness of an index depends on several factors, including query predicates, field selectivity, indexed expressions, and the order of fields in compound indexes. Therefore, an index that improves one query may not necessarily improve another query with different access patterns.+}
+{+Recent research has examined these trade-offs experimentally. Turutin and Puzevich [6] compared JSONB-based indexes with conventional typed-column indexes in PostgreSQL using ten queries representative of a production application. Their study considered read latency and the effects of payload size, recheck cost, and value extraction. The reported results indicate that typed-column indexes can outperform JSONB-based indexing in the evaluated workload, particularly at larger table sizes. However, the comparison is limited to indexing approaches within PostgreSQL and does not establish the relative performance of PostgreSQL JSONB and MongoDB.+}
+{+Hamadou et al. [7] conducted a comparative experimental study of indexing performance in MongoDB and PostgreSQL. The study examined single, composite, and text indexing techniques across retrieval, update, and deletion operations. This work is directly relevant to cross-system indexing comparisons. Nevertheless, its reported index categories and workload design differ from the specific JSONB operator-class and document-field indexing configurations considered in the present research.+}
+{+Zolotukhina [8] investigated PostgreSQL indexing strategies under different load scenarios, focusing on B-tree, GIN, and BRIN indexes. The study considered SELECT, UPDATE, and INSERT operations, as well as index size and resource consumption. Its discussion of JSONB-related indexing provides additional context for evaluating the relationship between index selection and workload characteristics. However, it focuses on PostgreSQL rather than a direct PostgreSQL–MongoDB comparison.+}
+{+These studies demonstrate that indexing performance should be evaluated through multiple dimensions. Query latency alone is insufficient to characterize an indexing strategy because index construction, storage consumption, and maintenance during write operations also influence overall database behavior.+}
+{+E. Workload Characterization and Database Benchmarking+}
+{+Database benchmarking provides a systematic approach for comparing database systems under defined experimental conditions. A meaningful benchmark requires consistent data, clearly specified operations, comparable execution conditions, and measurable performance indicators.+}
+{+Workload composition is particularly important because database systems may behave differently under read-intensive, write-intensive, and mixed workloads. A system that performs efficiently for point reads may exhibit different characteristics when updates become more frequent. Similarly, the performance of indexing strategies may change depending on the balance between query execution and index maintenance.+}
+{+Recent research continues to use workload-oriented benchmarking to investigate these differences. For example, a 2025 study published in IEEE Access evaluated consistency configurations in distributed NoSQL databases using the Yahoo! Cloud Serving Benchmark (YCSB). The study included MongoDB, Cassandra, and Redis and examined how consistency settings influenced read and write performance in a multi-region environment [9]. Although PostgreSQL was not part of that comparison, the work demonstrates the importance of explicitly considering consistency configuration when interpreting database benchmark results.+}
+{+Fotache et al. [10] investigated query completion in distributed PostgreSQL/Citus and MongoDB environments using a transformed TPC-H workload. Rather than focusing exclusively on execution time, their study considered whether queries completed within a specified timeout. This provides another example of how benchmark design and evaluation metrics influence the interpretation of comparative database performance.+}
+{+In general, throughput and latency provide complementary performance measurements. Throughput measures the number of operations completed per unit of time, whereas latency represents the time required to complete an individual operation. Reporting both metrics provides a more complete description of system behavior, particularly when workload composition changes.+}
+{+The present research adopts this workload-oriented perspective by examining read-only, read-mostly, and update-heavy operation mixes. It also varies document size and nesting depth to investigate whether these document characteristics influence the relative performance of PostgreSQL JSONB and MongoDB.+}
+{+F. Recent Comparative Experimental Studies+}
+{+Recent studies have investigated PostgreSQL and MongoDB under different application scenarios and experimental configurations. Their findings provide relevant evidence, but their results must be interpreted within the limitations of their respective workloads.+}
+{+Urnikienė et al. [1] presented an empirical comparison of PostgreSQL and MongoDB in e-commerce scenarios, focusing on filtering and analytical queries. Their experiments used identical synthetic datasets in a single-host environment and examined different data volumes. The study reported differences in query execution time and storage consumption between the two systems. However, its evaluation focused primarily on read-oriented filtering and analytical operations rather than systematically varying document size, nesting depth, and read-to-update workload ratios.+}
+{+Pandiangan and Tjahjono [11] examined PostgreSQL 17 JSONB and MongoDB 8.0 BSON under nested-document workloads and increasing concurrency. Their study used 150,346 nested documents from the Yelp Open Dataset and deployed both systems in equivalently resourced Docker containers behind a FastAPI application layer. Its focus on tail latency and concurrent execution makes it relevant to understanding the behavior of nested documents under application-level load. However, the inclusion of an application layer and concurrent clients introduces experimental dimensions that differ from a single-client database-operation benchmark.+}
+{+Hamadou et al. [7] focused specifically on indexing performance across MongoDB and PostgreSQL. Their comparison included single, composite, and text indexes and considered retrieval, update, and deletion operations. This provides a recent reference for cross-system indexing evaluation. However, the study does not isolate document size and nesting depth as independent experimental factors in the same manner as the present research design.+}
+{+In addition, Turutin and Puzevich [6] examined the performance of JSONB-based indexes relative to typed-column indexes in PostgreSQL. Their results highlight the importance of distinguishing between the database system itself and the particular indexing strategy used within that system. A performance difference between two index configurations should not automatically be interpreted as a difference between database products.+}
+{+Overall, these studies show that database performance comparisons are highly dependent on the workload, data representation, indexing configuration, concurrency level, and measurement methodology. Therefore, their results cannot be directly generalized to experimental conditions that differ substantially from those used in the original studies.+}
+{+G. Research Positioning and Identified Gap+}
+{+The recent literature published between 2024 and 2026 provides evidence that PostgreSQL and MongoDB performance depends on the characteristics of the data and the workload being executed. Existing studies have examined analytical query performance, nested-document workloads, indexing strategies, and the effects of workload and consistency configurations [1], [6]–[11].+}
+{+Nevertheless, the reviewed studies differ in their experimental objectives and configurations. Some focus on application-specific analytical queries, while others investigate indexing within a single database system or evaluate concurrent application-level workloads. Consequently, their findings do not provide a directly interchangeable basis for evaluating all the factors considered in the present research.+}
+{+This research is positioned as a controlled experimental comparison of PostgreSQL JSONB and MongoDB that considers three main dimensions:+}
+
+{+1. Document characteristics: The effects of document size and nesting depth on database operations.+}
+{+2. Indexing configuration: The influence of different indexing strategies on query performance and storage overhead.+}
+{+3. Workload composition: The effects of different read-to-update ratios on throughput and latency.+}
+
+{+The experimental design separates these dimensions into distinct experiments to allow their effects to be examined under defined conditions.+}
+{+The reported results in this paper are limited to E1, which evaluates primary-key-based reads and updates across different document sizes, nesting depths, and workload compositions. E2, which investigates indexing strategies, and E3, which evaluates bulk insertion, are part of the broader research design but have not yet been executed. Therefore, this paper does not present or imply experimental findings for E2 or E3.+}
+{+References+}
+{+All academic research papers listed below were published in 2025 or 2026. Official technical documentation is listed separately.+}
+{+[1] J. Urnikienė, V. Steponavičienė, and S. Atanasov, “Comparative Read Performance Analysis of PostgreSQL and MongoDB in E-Commerce: An Empirical Study of Filtering and Analytical Queries,” Big Data and Cognitive Computing, vol. 10, no. 2, Art. no. 66, 2026. DOI: 10.3390/bdcc10020066.+}
+{+mdpi.com+}
+
+{+[2] PostgreSQL Global Development Group, “JSON Types,” PostgreSQL 19 Documentation, Section 8.14. [Online]. Available: [PostgreSQL JSON Types](https://www.postgresql.org/docs/current/datatype-json.html?utm_source=chatgpt.com).+}
+{+[3] MongoDB, Inc., “BSON Types” and “Documents,” MongoDB Manual. [Online]. Available: [MongoDB BSON Types](https://www.mongodb.com/docs/manual/reference/bson-types/?utm_source=chatgpt.com).+}
+{+[4] MongoDB, Inc., “Compound Indexes,” MongoDB Manual. [Online]. Available: [MongoDB Compound Indexes](https://www.mongodb.com/docs/manual/core/indexes/index-types/index-compound/?utm_source=chatgpt.com).+}
+{+[5] MongoDB, Inc., “Write Operation Performance,” MongoDB Manual. [Online]. Available: [MongoDB Write Operation Performance](https://www.mongodb.com/docs/manual/core/write-performance/?utm_source=chatgpt.com).+}
+{+[6] G. Turutin and M. Puzevich, “PostgreSQL JSONB-based vs. Typed-column Indexing: A Benchmark for Read Queries,” International Journal of Computer, vol. 56, no. 1, pp. 179–191, 2025. [Publisher's article page](https://www.ijcjournal.org/InternationalJournalOfComputer/article/view/2443?utm_source=chatgpt.com).+}
+{+[7] A. Hamadou, A. A. Issaka, H. Naroua, A. N. A. Hama, A. S. Salissou, and I. M. L. Chaharou, “A Comparative Experimental Study of Index Performance in MongoDB and PostgreSQL,” International Journal of Engineering Sciences & Research Technology, vol. 15, no. 4, pp. 22–31, 2026. DOI: 10.64149/j.ijesrt.15.4.22-31.+}
+{+ijesrt.com+}
+
+{+[8] D. Y. Zolotukhina, “Comparative Analysis of Indexing Strategies in PostgreSQL under Various Load Scenarios,” 2025, pp. 21–31. DOI: 10.7256/2454-0714.2025.1.73138.+}
+{+journals.rcsi.science+}
+
+{+[9] “Benchmarking Consistency Levels of Cloud-Distributed NoSQL Databases Using YCSB,” IEEE Access, vol. 13, pp. 63428–63438, Apr. 2025. DOI: 10.1109/ACCESS.2025.3558923.+}
+{+IEEE Xplore+}
+
+{+[10] M. Fotache, C. Badea, M.-I. Cluci, and C. Eșanu, “Query Completion for Small-Scale Distributed Databases in PostgreSQL and MongoDB,” Database Systems Journal, vol. 16, no. 1, pp. 11–27, 2025.+}
+{+ideas.repec.org+}
+
+{+[11] D. Pandiangan and L. M. Tjahjono, “Comparative Benchmarking of PostgreSQL and MongoDB for Nested Document Workloads under High Concurrency,” Edumatic: Jurnal Pendidikan Informatika, 2026. DOI: 10.29408/edumatic.v10i3.37210.+}
+diff --git a/docs/paper/sections/02_background_related_work_review.md b/docs/paper/sections/02_background_related_work_review.md
+new file mode 100644
+index 0000000..27878cb
+--- /dev/null
++++ b/docs/paper/sections/02_background_related_work_review.md
+@@ -0,0 +1,148 @@
+{+# Review of Section II (Background and Related Work)+}
+
+{+Review date: 2026-12-06. Reviewed text: `02_background_related_work.original_draft.md` (the author's draft, kept unchanged). Corrected text: `02_background_related_work.md`.+}
+
+{+> **Current status (revision 4, 2026-12-06).** Sections 1–5 are the historical record of revision 1 and use revision-1 reference numbers; they are superseded where §§6–9 differ. Current numbering: [1]–[10] documentation, [11] Abbasi et al., [12] Zolotukhina, [13] Ferreira et al., [14] Fotache et al., [15] Urnikienė et al., [16] Pandiangan and Tjahjono.+}
+{+>+}
+{+> * §6: revision 2 (replacement of the weaker-venue studies).+}
+{+> * §7: verification status of every current reference.+}
+{+> * §8: revision 3 (Critical and Major corrections from the final audit).+}
+{+> * §9: revision 4 (remaining technical corrections).+}
+
+{+**Verdict: MAJOR REVISION, applied.** The structure and research direction were sound. However, several studies were misdescribed in ways that matter for this paper, one technical list was wrong, the reference metadata was incomplete, and the text repeated itself. All of these issues are corrected in the revised section.+}
+
+{+## 1. Audit summary+}
+
+{+| Item | Current status (draft) | Problem | Action taken |+}
+{+|---|---|---|---|+}
+{+| Scientific accuracy | Partly accurate | [1] was described without its versions or its non-indexed, read-only design. [7] was presented as a JSONB index comparison, but the paper does not report using JSON or JSONB in PostgreSQL. [6] was credited with measuring "payload size, recheck cost, value extraction", which come only from its abstract's motivation, not from its measurements. [9] was given a broader lesson than its abstract supports. The [1] paragraph appeared in both II-A and II-F. | Each study is now described from its publisher page or full text, with versions, data, metrics and stated limitations. Duplicate paragraphs were removed. |+}
+{+| Technical accuracy | Mostly correct, with errors | MongoDB "indexes on embedded fields" was listed as a separate index type; the manual groups them under single-field indexes. `jsonb_path_ops` was described only as having "different performance and flexibility characteristics". The difference between `json` and `jsonb` was understated. TOAST and WiredTiger compression were missing, although document sizes of 1, 4 and 16 KiB cross the 2 kB TOAST threshold. The draft did not state that GIN and MongoDB field indexes are not equivalent mechanisms. | Corrected against the PostgreSQL 19 and MongoDB 8.0 documentation, which match the versions used in E1 (PostgreSQL 19.0, MongoDB 8.0.18). |+}
+{+| Reference validity | All 7 studies exist | Incomplete or wrong metadata: [9] had no authors and an unverified month (only the year could be confirmed); [8] had no journal name; [6] and [10] had no DOI (they have none); [11] had no volume or pages. Links carried `utm_source=chatgpt.com` tracking parameters, and stray "mdpi.com" / "IEEE Xplore" lines were left in. Documentation references cited the current manual (now MongoDB 9.0) rather than the version tested. | All metadata was rebuilt from the publisher pages, Crossref and OpenAlex. Documentation is now cited page by page at version 8.0 / 19. |+}
+{+| Publication-year compliance | Compliant | All 7 academic studies are from 2025 or 2026. The draft's note claimed this but sat inside the reference list. | Verified; the note was moved out of the reference list into this review. |+}
+{+| Research gap | Weak | The gap was stated as "do not provide a directly interchangeable basis", which is a non-claim, and it was not tied to evidence. | The gap is now derived from what each study did and did not vary. It is backed by limitations stated in [16] and [17], explicitly limited to the reviewed literature, and separated from what is completed (E1) and what is only designed (E2/E3). |+}
+{+| IEEE style | Partly | The reference format was inconsistent ("DOI:" prefix, no access dates). The heading hierarchy was flat. One reference grouped two documentation pages ("BSON Types" and "Documents"). | IEEE reference format with `doi:`, access dates for online manuals, one page per reference, and numbering in order of first citation. |+}
+{+| Research-scope consistency | Mostly consistent | The E1/E2/E3 statement in II-G was correct. II-E, however, did not say that only E1 is reported, and the dimensions list could be read as all completed. | II-E now names E1 as the completed experiment. II-G states that RQ2 and the insertion part of RQ1 are not answered in this paper. |+}
+
+{+## 2. Reference audit+}
+
+{+Draft numbering → new numbering.+}
+
+{+| Draft | Source | Verification | Verdict | Reason |+}
+{+|---|---|---|---|---|+}
+{+| [1] → [16] | Urnikienė, Steponavičienė, Atanasov, *Big Data Cogn. Comput.* 10(2):66, 2026, doi 10.3390/bdcc10020066 | Metadata and abstract from OpenAlex. The MDPI page refused automated access (HTTP 403), so the full text was not read. | **KEEP WITH CORRECTIONS** | Peer-reviewed MDPI journal. It covers PostgreSQL 17.5 and MongoDB 7.0.14 with read-only queries on mostly non-indexed data, up to 300k products, 15 executions per query type. The draft's framing ("rather than assuming one model is consistently more efficient") is not the paper's conclusion; the authors conclude in favor of normalized relational schemas for their workload. Section II now reports exactly that. |+}
+{+| [2] → [2]–[5] | PostgreSQL 19 docs: JSON Types; TOAST; GIN; Indexes on Expressions | All four pages read (PostgreSQL 19.0) | **KEEP WITH CORRECTIONS** | Split into one reference per page. The draft also cited [2] for B-tree expression indexes, but that is documented in §11.7, not §8.14. |+}
+{+| [3] → [1] | MongoDB "BSON Types" + "Documents" | Read at v8.0 and v9.0 | **KEEP WITH CORRECTIONS** | The "binary representation of JSON" wording is on the Documents page, so only that page is cited. It is cited at v8.0, the version tested. |+}
+{+| [4] → [8] | MongoDB "Compound Indexes" | Read at v8.0 | **KEEP** (version pinned) | Supports the field-order and prefix statements. |+}
+{+| [5] → [10] | MongoDB "Write Operation Performance" | Read at v8.0 | **KEEP** (version pinned) | Supports the write-overhead statements. |+}
+{+| — → [6], [7], [9] | MongoDB "WiredTiger", "Index Types", "Multikey Indexes" (v8.0) | Read | **ADDED** (documentation) | The draft listed index types and implied storage behavior without a source. |+}
+{+| [6] → [11] | Turutin, Puzevich, *Int. J. Computer (IJC)* 56(1):179–191, 2025 | Landing page and full PDF read | **KEEP WITH CORRECTIONS** | Bibliographic details are correct; the publisher shows no DOI. PostgreSQL 17 in Docker; typed-column indexes vs indexes on identical typed expressions over `jsonb`; reported ≥20% faster at 1M rows in 8 of 10 queries. **Venue concern:** the landing page does not state peer review, and no indexing is shown. Author decision required (see §5). |+}
+{+| [7] → [13] | Hamadou et al., *IJESRT* 15(4):22–31, 2026, doi 10.64149/j.ijesrt.15.4.22-31 | DOI resolves; landing page, Crossref and full PDF read | **KEEP WITH CORRECTIONS** | PostgreSQL 18.0 vs MongoDB 8.2.1, 500k CSV product records, single, composite and text indexes. JSON/JSONB is not mentioned, and no repetitions are reported. The draft's claim that it differs from "the JSONB operator-class configurations considered in the present research" was true but understated: it is not a JSONB study. **Venue concern:** the journal lists Google Scholar only; it claims double-blind peer review. **Metadata discrepancy:** the PDF byline gives the second author as "Abdoul Aziz Issaka Hassane", while Crossref and the landing page give "Abdoul Aziz Issaka". The registered form is used. |+}
+{+| [8] → [12] | Zolotukhina, *Software Systems and Computational Methods* (Программные системы и вычислительные методы), no. 1, pp. 21–31, 2025, doi 10.7256/2454-0714.2025.1.73138 | DOI resolves; full text read; Crossref confirms | **KEEP WITH CORRECTIONS** | The journal name was missing. The publisher states double-blind review. PostgreSQL 15.2 on Apple M2; 50k/500k/5M rows; a `jsonb` column with `@>`. The draft's "resource consumption" was narrowed to what was measured: execution time and index size. |+}
+{+| [9] → [14] | Ferreira, Mendonça, Nogueira, Tiengo, Andrade, *IEEE Access* 13:63428–63438, 2025, doi 10.1109/ACCESS.2025.3558923 | Tilburg University record and OpenAlex; IEEE Xplore returned an empty page | **KEEP WITH CORRECTIONS** | Authors were missing. "Apr. 2025" could not be verified (only the year is confirmed), so the month was removed. The full text was not read; only abstract-level findings are cited. |+}
+{+| [10] → [15] | Fotache, Badea, Cluci, Eșanu, *Database Systems Journal* 16(1):11–27, 2025 | RePEc and full PDF read | **KEEP WITH CORRECTIONS** | No DOI exists, so a PDF URL was added. Names were corrected to the PDF byline (C.-Ș. Eșanu). The study is tangential (distributed OLAP, relational Citus vs MongoDB 6.0.14), so it is kept only for the point that the choice of metric shapes the comparison. |+}
+{+| [11] → [17] | Pandiangan, Tjahjono, *Edumatic* 10(3):709–718, 2026, doi 10.29408/edumatic.v10i3.37210 | Article page and full PDF read. **The DOI does not resolve** (doi.org and Crossref both 404 on 2026-12-06); the article was published 2026-12-05. | **KEEP WITH CORRECTIONS** | Volume, issue and pages were added, plus a URL, because the DOI is not yet registered. The journal is SINTA 3 and DOAJ-listed. The draft omitted that PostgreSQL's query plans did not use its indexes, and the paper's own limitation that nesting effects could not be separated. Both are now stated, and the second supports the research gap. |+}
+
+{+No reference was removed or replaced. All seven studies exist, fall in 2025–2026, and support the corrected statements. Two are flagged for venue quality ([11] and [13]).+}
+
+{+## 3. Technical corrections (all against the PostgreSQL 19 and MongoDB 8.0 manuals)+}
+
+{+* `json` stores an exact copy of the input text and reparses it on each execution. `jsonb` is "slightly slower to input… significantly faster to process", and does not preserve white space, key order or duplicate keys.+}
+{+* `jsonb_ops` supports `?`, `?|`, `?&`, `@>`, `@?` and `@@`. `jsonb_path_ops` supports `@>`, `@?` and `@@` only. It is usually much smaller and typically faster, but has no entries for value-less structures.+}
+{+* B-tree and hash indexes on whole `jsonb` values are useful mainly for equality of complete documents. Attribute-level B-tree indexes are expression indexes (§11.7), whose expressions must be recomputed on every insert and non-HOT update.+}
+{+* TOAST is triggered above `TOAST_TUPLE_THRESHOLD` (normally 2 kB). This bears directly on the 4 KiB and 16 KiB configurations. It is stated without any E1 result.+}
+{+* MongoDB index types follow the manual's list. "Embedded-field indexes" are single-field indexes on dot-notation paths. Multikey indexes are created automatically for array fields. The default `_id` unique index is noted.+}
+{+* WiredTiger is the default engine, with Snappy block compression for collections and prefix compression for indexes.+}
+{+* Section II now states explicitly that a GIN index over whole documents and MongoDB field indexes are **not** equivalent mechanisms.+}
+
+{+## 4. Validation performed+}
+
+{+* Every in-text citation [1]–[17] is listed, and every listed reference is cited. Numbering follows first citation.+}
+{+* All academic studies are dated 2025 or 2026.+}
+{+* DOIs were checked. [12] and [13] resolve to their publishers' article pages, and [14] resolves to IEEE Xplore. [16] is registered (OpenAlex record), but the MDPI page refused automated access. [17] does not resolve yet, so a URL is given. [11] and [15] have no DOI.+}
+{+* Every numerical claim about a study (versions, sizes, repetitions, latencies, percentages) was checked against the full text ([11], [12], [13], [15], [17]) or the publisher abstract ([14], [16]).+}
+{+* Scope: no E2 or E3 result is stated or implied. RQ2 and insertion are explicitly not answered. E1 is described only by its design (no E1 results in Section II).+}
+{+* Numbering: II with subsections A–G; the cross-references to II-B and II-C resolve.+}
+
+{+## 5. Open items for the author+}
+
+{+1. **Venue quality of [11] (IJC) and [13] (IJESRT).** Both exist and are on topic, but neither shows Scopus or Web of Science indexing, and IJC does not state peer review. Decide whether to keep them, keep them with a caveat, or replace them. Possible 2025–2026 replacements cited inside [17]: Skublewska-Paszkowska (2025) and Pantelic et al. (2026). These were **not verified** here.+}
+{+2. **[17]'s DOI is unregistered as of 2026-12-06.** Re-check before submission; drop the URL once the DOI resolves.+}
+{+3. **[16] full text not read** (HTTP 403 from MDPI to automated access). Whether its PostgreSQL schema used JSONB or normalized tables is not confirmed. The text describes it only through the authors' abstract.+}
+{+4. **[14] full text not read.** Only abstract-level findings are cited.+}
+{+5. **YCSB naming.** E1's workloads C/B/A mirror YCSB core workloads, but the original YCSB paper (2010) falls outside the 2024–2026 rule. Decide whether a pre-2024 foundational citation is allowed in Section III.+}
+{+6. **Resolving existing markers.** References [2], [3] and [6] can now resolve several `[CITATION NEEDED]` markers in the Introduction and in Results and Discussion (for example, TOAST in §5.x). Those files were not changed.+}
+{+7. The draft's dimension list in II-G (three dimensions) is kept verbatim, as requested ("preserve research direction").+}
+
+{+## 6. Revision 2: replacement of the weaker-venue studies+}
+
+{+The author asked for replacements of Turutin and Puzevich (IJC) and Hamadou et al. (IJESRT).+}
+
+{+| Revision-1 ref | Outcome | Replacement / reason |+}
+{+|---|---|---|+}
+{+| [11] Turutin and Puzevich (IJC, 2025) | **REPLACED** | M. Abbasi, J. Silva, P. Vaz, F. Cardoso, P. Martins, "JSON vs JSONB in PostgreSQL: Performance implications for querying and data management," *Proc. ICMarkTech 2025, Vol. 1*, Smart Innovation, Systems and Technologies, Springer, 2026, pp. 255–272, doi 10.1007/978-3-032-16284-7_17. A Springer conference-proceedings chapter covering the same role: JSONB vs relational storage and indexing within PostgreSQL. |+}
+{+| [13] Hamadou et al. (IJESRT, 2026) | **REMOVED (no replacement)** | No 2025–2026 study in a stronger venue that compares PostgreSQL JSONB indexing with MongoDB indexing could be found and verified. The section no longer relies on a cross-system index study. Instead it states, in II-D and II-G, the bounded indexing gap given in §8 (the revision-2 wording was corrected in revision 3). |+}
+
+{+**Verification of the replacement [11]:**+}
+{+* Metadata was confirmed from Crossref and OpenAlex:+}
+{+  * title and the five authors in order;+}
+{+  * container *Marketing and Smart Technologies: Proceedings of ICMarkTech 2025, Volume 1*, series *Smart Innovation, Systems and Technologies*;+}
+{+  * conference: 7th ICMarkTech, Valencia, 27–29 Nov. 2025;+}
+{+  * Springer Nature Switzerland (Cham), first online 2026-04-01, pp. 255–272.+}
+{+* The second author's name differs between sources: Crossref gives "José Silva", OpenAlex "José Geraldo Ferreira da Silva". The Crossref form is used. The series volume number is not given in either record, so it is omitted.+}
+{+* **Correction (revision 3):** the original wording of this bullet overstated the verification level. The content of [11] was **not** verified at abstract level. The chapter, the book page and the abstract could not be accessed (Springer redirects to sign-in, and neither Crossref nor OpenAlex holds an abstract). The findings used in revision 2 came **only from a search-engine summary**, and "relational storage", "TPC-H", "B-tree and GIN" were not confirmed by any primary source. Revision 3 therefore reduced the II-D text to the scope stated in the verified title (§8).+}
+{+* Peer review: neither metadata record states it. The series is a Springer conference-proceedings series.+}
+
+{+**Candidates considered and rejected:**+}
+{+* Olszak and Skublewska-Paszkowska, "The impact of relational and non-relational databases on application performance," *J. Comput. Sci. Inst.*, vol. 35, pp. 184–190, 2025, doi 10.35784/jcsi.7260. The full text was read. It compares PostgreSQL 13.15 (relational tables) and MongoDB 8.0.1 through a backend API, with no JSONB and no indexing focus. Not a substitute for either study.+}
+{+* Baliński, Chudy, Skublewska-Paszkowska (*J. Comput. Sci. Inst.*, 2025, C# applications). Relational vs non-relational through an application layer; not about indexing. Not read in full.+}
+{+* Preprints, blog benchmarks, vendor white papers and conference talk slides were excluded as not peer-reviewed.+}
+
+{+**Current numbering (16 references):**+}
+{+* [1]–[10] are the documentation references, unchanged.+}
+{+* [11] Abbasi et al. (new)+}
+{+* [12] Zolotukhina+}
+{+* [13] Ferreira et al.+}
+{+* [14] Fotache et al.+}
+{+* [15] Urnikienė et al.+}
+{+* [16] Pandiangan and Tjahjono+}
+
+{+**Text changes in revision 2:**+}
+{+* II-D: the Turutin paragraph is replaced by the Abbasi paragraph, the Hamadou paragraph is removed, and the closing sentence on cross-system index comparisons is added.+}
+{+* II-G: the Hamadou bullet is removed, and the gap statement now includes the absence of a common-workload `jsonb`-vs-MongoDB index comparison.+}
+{+* Citations are renumbered.+}
+
+{+## 7. Verification status of the current references (as of revision 4)+}
+
+{+| Ref. | Verification level | Peer review / venue | Notes |+}
+{+|---|---|---|---|+}
+{+| [1]–[10] | Official pages read at the cited versions (MongoDB v8.0; PostgreSQL 19) | Official documentation (exempt from the date rule) | Versions match E1 (MongoDB 8.0.18, PostgreSQL 19.0). |+}
+{+| [11] Abbasi et al., Springer, 2026 | **Bibliographic metadata only** (Crossref, OpenAlex). Content not accessible; earlier findings were search-snippet only and have been removed | Springer proceedings series; **peer review not established** (no statement retrievable) | The DOI redirects to link.springer.com, but the page requires sign-in. The series volume number is not in either metadata record. Section II now cites [11] only for its title-level scope. |+}
+{+| [12] Zolotukhina, 2025 | Full text (publisher HTML, read via a fetch tool) | The publisher's article page states double-blind review; **not in DOAJ**; indexing (VAK, RSCI) not established | Crossref container title is the Russian *Программные системы и вычислительные методы*; the English title is used. |+}
+{+| [13] Ferreira et al., *IEEE Access*, 2025 | **Abstract only** (Tilburg record, OpenAlex). The open PDF refused automated access | DOAJ: single-anonymous peer review | Cited only for consistency settings (the durability claim was removed in revision 3). OpenAlex gives fuller names ("Bruno Costa e Silva Nogueira", "Willy C. Tiengo"); the reference uses short forms. |+}
+{+| [14] Fotache et al., *Database Systems Journal*, 2025 | Full text (PDF read) | DOAJ: single-anonymous peer review; the journal states "peer reviewed" | No DOI exists. |+}
+{+| [15] Urnikienė et al., *BDCC*, 2026 | **Abstract only** (Crossref, DOAJ, OpenAlex). MDPI refused automated access | DOAJ: single-anonymous peer review | The PostgreSQL schema used in the benchmark is not established by the abstract. |+}
+{+| [16] Pandiangan and Tjahjono, *Edumatic*, 2026 | Full text (PDF read) | DOAJ: "unspecified peer review"; the journal states peer review; SINTA 3 | **The DOI 10.29408/edumatic.v10i3.37210 returned 404 at doi.org and at the DOI handle API (rechecked 2026-12-06).** The publisher's article page prints this DOI (Vol. 10 No. 3, pp. 709–718, published 2026-12-05). The reference is unchanged and includes the article URL. Re-check before submission. |+}
+
+{+## 8. Revision 3: Critical and Major corrections from the final audit+}
+
+{+* **[11] (Critical):** II-D was reduced to "Abbasi et al. [11] examined the performance implications of the `json` and `jsonb` types for querying and data management in PostgreSQL." All unverified findings were removed. As consequential changes, [11] is no longer cited for the indexing-trade-off sentence ("[10], [12]"), and the II-G bullet reads "JSON storage and indexing within PostgreSQL only [11], [12]".+}
+{+* **Indexing gap (Major):** both II-D and II-G now acknowledge that Pandiangan and Tjahjono [16] indexed the same fields in both systems under a common workload, with one index configuration per system plus a PostgreSQL sensitivity test. The gap is restated as: no reviewed study *systematically* compares alternative `jsonb` indexing strategies with MongoDB single-field and compound indexes across a common query set. II-D refers to Section II-F rather than citing [16], to keep first-appearance numbering.+}
+{+* **Wildcard indexes (Major):** II-D now says that single-field, compound and multikey indexes are defined on specified fields [7]–[9], and that wildcard indexes (for arbitrary or unknown fields) are outside the scope of this research [7].+}
+{+* **[13] durability (Major):** replaced by "the study indicates that consistency settings can strongly affect measured performance and should therefore be reported explicitly…".+}
+{+* **[16] DOI (Major):** rechecked (see §7); no change to the reference.+}
+
+{+## 9. Revision 4: remaining technical corrections+}
+
+{+* **II-B, input values:** "Both accept the same JSON input" became "Both accept almost identical sets of input values" (PostgreSQL 19 §8.14: "accept *almost* identical sets of values as input"; `jsonb` rejects `\u0000` and numbers outside the `numeric` range).+}
+{+* **II-B, GIN:** the general GIN description now follows §65.4 only (composite items; queries for element values; GIN stores and searches for keys). The `jsonb`-specific behavior is attributed to the operator classes (§8.14.4): `jsonb_ops` creates independent index entries for each key and value; `jsonb_path_ops` creates entries only for values, each a hash of the value and the key(s) leading to it.+}
+{+* **II-B, targeted expression indexes:** the "smaller and faster to search" statement now refers only to a GIN index on an extracted sub-document versus a GIN index on the whole `jsonb` column, as in §8.14.4. It is no longer attached to the B-tree example.+}
+{+* **II-D, counterpart pairing:** treating a B-tree expression index as the counterpart of a MongoDB single-field index is now stated as this study's methodological choice, not an equivalence established by the cited documentation. The unsupported clause "implemented by different storage engines" was removed, and the pairing sentence now reads "Accordingly, this study pairs index configurations that serve the same query…".+}
+{+* **Bibliographic check:** no factual bibliographic error was found in [1]–[16]; no reference was changed. (The short author forms in [13] are acceptable and were left as they are.)+}
+
+{+## 10. Remaining open items+}
+
+{+1. Obtain [11] (chapter or abstract) through library access. If its content cannot be confirmed, decide whether to keep a title-level citation or remove it.+}
+{+2. Re-check the DOI of [16] before submission; cite by URL if it still does not resolve.+}
+{+3. Global IEEE renumbering is needed once the Introduction's `[CITATION NEEDED]` markers are resolved with numbered references.+}
+{+4. Introduction items (not changed, pending author approval): the `[CITATION NEEDED]` marker on the cross-reference to Section II, and the unconditional "is therefore needed" wording in I-B.+}
+{+5. YCSB foundational citation (pre-2024) for Section III, if permitted.+}
+diff --git a/docs/paper/sections/03_research_methodology.md b/docs/paper/sections/03_research_methodology.md
+index 0aaa59b..704fdfa 100644
+--- a/docs/paper/sections/03_research_methodology.md
++++ b/docs/paper/sections/03_research_methodology.md
+@@ -28,7 +28,7 @@ The benchmark client communicated with the database containers through local por
+
+Both systems executed single-document operations through their respective primary-key lookup mechanisms. PostgreSQL stored each document in a JSONB column of a table with a `BIGINT` primary key, and no additional indexes were created. MongoDB stored documents in a collection with BSON `Int64` identifiers and retained only its default `_id_` index.
+
+For PostgreSQL, `fsync`, `synchronous_commit` and `full_page_writes` were enabled and verified before execution. The `max_parallel_workers_per_gather` setting was set to zero for the benchmark session. Transactions used autocommit with the `read committed` isolation level, so each update was committed as an individual statement. The server configuration was not modified: `shared_buffers` remained at its default of 128 MB [-[20],-]{+[23],+} `effective_cache_size` remained at its default of 4 GB [-[21],-]{+[24],+} which is a planner estimate only and allocates no memory, and autovacuum remained enabled with its default settings. The psycopg driver's automatic statement preparation was left at its defaults, so statements were prepared on the server after five executions; PyMongo has no equivalent mechanism.
+
+For MongoDB, the write concern was configured as `{w: 1, j: true}` for loading and update operations. Operations were performed as individual single-document requests without multi-document transactions or sessions, and the collection and its index used the default binary (`simple`) collation. The WiredTiger cache retained its default maximum configured size of approximately 2.85 GiB, which is consistent with the documented default of 50% of (RAM − 1 GB) [5] applied to the memory visible inside WSL2.
+
+@@ -132,7 +132,7 @@ E2 used the testbed, database configuration and durability settings of E1 (Secti
+- PG-0: PostgreSQL primary key only (baseline).
+- PG-1: a B-tree expression index on the `category` value, extracted as text with the `#>>` operator and the `"C"` collation.
+- PG-2: a compound B-tree expression index on `category` and `region`, defined in the same way.
+- PG-GIN: a GIN index with the `jsonb_path_ops` operator class on the whole document [-[9], [2].-]{+[2], [9].+}
+- MG-0: MongoDB `_id_` index only (baseline).
+- MG-1: a single-field index on `category`.
+- MG-2: a compound index on `category` and `region`.
+diff --git a/docs/paper/sections/05_discussion.md b/docs/paper/sections/05_discussion.md
+index 68a2d57..ba7d8c3 100644
+--- a/docs/paper/sections/05_discussion.md
++++ b/docs/paper/sections/05_discussion.md
+@@ -12,7 +12,7 @@ The variability observed in Workload A follows the same path. The elevated-laten
+
+Why an update costs several times as much as a read cannot be answered from E1 alone. Both systems were configured to acknowledge an update only after the corresponding write-ahead log or journal flush (Section III-C); WiredTiger documents that it "uses a write-ahead log (i.e. journal) in combination with checkpoints to ensure data durability" [5]. A per-update flush is a plausible contributor to the gap between read and update latency in both systems, and the WSL2 virtual disk may affect the cost of such flushes. Neither the flush path nor host-level disk latency was instrumented, however, so the contribution of these factors remains unverified. Section III also notes that the two durability mechanisms and their group-commit behavior are not identical, which means that update costs need not scale alike in the two systems.
+
+The update results are also conditional on configuration. Ferreira et al. [-[16]-]{+[18]+} reported that consistency settings can change measured performance substantially, and the E1 update results apply only to the durability settings used here. In addition, E1 updates involved no secondary-index maintenance, because only the primary-key index existed. In MongoDB, an update maintains the indexes whose keys it affects [13]; in PostgreSQL, indexed expressions are recomputed for every update that is not performed as a heap-only tuple update [10]. E2 measured updates with secondary indexes present: for updates of fields that the B-tree and MongoDB indexes do not cover, update P50 did not change visibly (Section V-E).
+
+## B. Document Size
+
+@@ -22,7 +22,7 @@ The form of PostgreSQL's size dependence is informative. Its reduction per added
+
+The PostgreSQL documentation describes the mechanism involved. TOAST is triggered when a row value is wider than `TOAST_TUPLE_THRESHOLD` bytes, normally 2 kB, and under the default `EXTENDED` strategy "Compression will be attempted first, then out-of-line storage if the row is still too big" [4]. The documentation further states that "The big values of TOASTed attributes will only be pulled out (if selected at all) at the time the result set is sent to the client," and that a compressed datum "must be decompressed before use" [4]. Because every E1 read returned the complete document (Section III-C), reads of documents stored out of line required the corresponding TOAST values to be retrieved and, where compressed, decompressed. MongoDB's documentation, by contrast, states that collection data in the WiredTiger internal cache "is uncompressed" and that "data must be uncompressed to be manipulated by the server" [5]; the WiredTiger cache was configured at approximately 2.85 GiB (Section III-C), and all E1 datasets fit in memory at the host level (Section VI-E). However, per-run residency of every document in the WiredTiger internal cache was not verified. These documented differences are consistent with PostgreSQL's steeper size dependence. E1, however, recorded no per-component timings, and [4] gives no cost figures, so the contribution of TOAST retrieval and decompression to the observed throughput difference was neither isolated nor quantified.
+
+Other factors may also contribute. Larger responses may require more time to transmit and decode in the client driver, which in E1 meant parsing JSON text in psycopg and decoding BSON in PyMongo (Section III-G). This cost applies to both systems, may differ between the drivers, and was not measured separately from server-side work. At 16 KiB, the PostgreSQL table (approximately 199 MiB) also exceeded the default 128 MB `shared_buffers` [-[20],-]{+[23],+} so some reads may have been served from the operating-system page cache rather than from PostgreSQL's own buffer pool. Buffer hit ratios were not recorded, and this difference in cache regime is therefore stated as a condition of the experiment rather than offered as an explanation.
+
+The same mechanism has a documented counterpart for updates. The PostgreSQL documentation states that "an UPDATE of a row with out-of-line values incurs no TOAST costs if none of the out-of-line values change" [4]. Every E1 update modified the `jsonb` document, so this exemption did not apply at 4 and 16 KiB, and Section III-D reports that the out-of-line storage grew during update workloads. The documentation does not quantify the resulting cost, and E1 did not measure it.
+
+@@ -34,7 +34,7 @@ In Workloads C and B, increasing the nesting depth from 1 to 5 changed median th
+
+The 16 KiB cells depart from this pattern. At that size, depth 3 produced the lowest median throughput of the three depths in all three workloads and for both systems, up to 4.8% below depth 1 in Workloads C and B. Because throughput recovered at depth 5, the pattern is non-monotonic and does not indicate a nesting-depth effect. Its cause was not determined. The run records narrow the possibilities without resolving them: the dip appeared in both systems; in Workloads C and B, the depth-3 runs were executed outside the periods in which the update-latency episodes clustered; and the storage sizes recorded in the run diagnostics after loading were nearly identical across the three depths at 16 KiB in both systems. In Workload A, by contrast, the 16 KiB depth-3 runs fell within such a period, and both systems showed elevated update latency for most of each run. Factors not examined in E1, such as the generated content of this particular size–depth configuration or the state of the host during those runs, remain open questions rather than explanations.
+
+Depth-related observations on updates are further limited by the design. The mutable fields were located at the deepest level of each document, so nesting depth and the path length to the updated attributes varied together (Section III-D). Any depth difference in update performance therefore reflects both factors, and E1 cannot separate them. Pandiangan and Tjahjono [-[19]-]{+[22]+} could not separate the effect of nesting in their dataset either. E1 controls depth explicitly, but only for whole-document primary-key access; the two studies concern different access patterns, and neither confirms nor contradicts the other on this point.
+
+## D. Reading Throughput and Latency Together
+
+@@ -93,15 +93,15 @@ The two experiments differ in how such a period affects the results. In E1, the
+
+The prior studies reviewed in Section II differ from the present experiments in workload, data representation, indexing, concurrency and measurement layer, and direct numerical comparison is not meaningful for any of them. The relationships below concern direction and scope only.
+
+Urnikienė et al. [-[18]-]{+[21]+} found that PostgreSQL executed filtering and analytical read queries faster than MongoDB. E1 also found PostgreSQL faster for reads, but the agreement is limited to direction. Their PostgreSQL data used a normalized relational schema rather than JSONB, their queries were filtering and analytical queries rather than primary-key lookups, and their data were mostly non-indexed. E1 therefore does not confirm their result. It does extend the comparison in a direction that [-[18]-]{+[21]+} identified as future work: E1's read-mostly and update-heavy workloads provide update evidence, for primary-key access to documents stored in both systems.
+
+Pandiangan and Tjahjono [-[19]-]{+[22]+} compared PostgreSQL JSONB and MongoDB under 5 to 512 concurrent virtual users, with each request passing through a FastAPI service and each database container limited to 2 CPU cores and 2 GB of RAM. They observed equal performance under light load and an advantage for PostgreSQL beyond saturation. E1 measured requests at the driver level with a single client and found PostgreSQL faster in Workloads C and B. These observations are not in conflict. The authors of [-[19]-]{+[22]+} note that their findings describe complete application stacks, and E1 cannot indicate how much of the difference it measured would remain visible through an application layer. Their lower PostgreSQL P99 under saturation and E1's higher PostgreSQL update P99 in four Workload A cells were also obtained under different conditions: the former under contention among many clients, the latter without concurrency. In addition, PostgreSQL used sequential scans rather than its expression indexes in their main runs, whereas E1 involved primary-key lookups only.
+
+The remaining studies provide methodological context rather than comparable results. Ferreira et al. [-[16]-]{+[18]+} showed that consistency configuration can change measured performance substantially, which supports reading the E1 update results as conditional on the durability settings chosen. Fotache et al. [-[17]-]{+[19]+} measured query completion within a timeout, which is a different metric from the throughput and latency percentiles reported here. Abbasi et al. [14] and Zolotukhina [15] examined PostgreSQL alone. Zolotukhina found GIN indexes costly to maintain under UPDATE and INSERT, and GIN produced the largest index at the largest data volume [15]. In E2, the GIN index was also the largest in every dataset. Its update overhead at P50, however, was in the same range as that of the B-tree indexes, under per-update durable commits and for updates of two small fields. GIN insertion was not tested in E3. The two studies therefore agree on index size but measured maintenance under different conditions.
+
+The E2 design also addresses a limitation noted by Pandiangan and Tjahjono [-[19],-]{+[22],+} whose PostgreSQL runs used sequential scans instead of the intended expression indexes. In E2, every indexed run recorded the plan of every query and was accepted only if the intended index was used (Section III-J). Urnikienė et al. [-[18]-]{+[21]+} found PostgreSQL faster for filtering queries on mostly non-indexed data. The E2 baselines, which filter without a secondary index, agree in direction at 1 KiB but not at 16 KiB, where MongoDB was faster. Their relational schema and query types differ from E2, so the comparison concerns direction only.
+
+Raasveldt et al. [-[24]-]{+[17]+} list pitfalls that can bias benchmark comparisons. Several are addressed by design in the present experiments: both systems executed the same logical operations on identical data, every measured phase followed a warm-up, data generation was excluded from the timed insertion, and results were validated against the generated data. Others remain, notably that both systems ran with largely default configurations rather than tuned ones (Section VI).
+
+Within these boundaries, the three experiments contribute controlled evidence that the reviewed direct comparisons do not provide (Section II-G). In a direct comparison of PostgreSQL JSONB and MongoDB, document size, nesting depth and the read-to-update ratio are varied as controlled factors, paired index configurations are evaluated with checked query plans, and insertion methods are compared at equal document counts within each cell. This contribution is limited to a single client on one host.
+
+diff --git a/docs/paper/sections/06_limitations_and_threats.md b/docs/paper/sections/06_limitations_and_threats.md
+index fa650b3..063ee83 100644
+--- a/docs/paper/sections/06_limitations_and_threats.md
++++ b/docs/paper/sections/06_limitations_and_threats.md
+@@ -59,6 +59,6 @@ The same classification applies to E2 and E3. In E2, eight PostgreSQL/MongoDB co
+
+All runs were executed on a single laptop, with both systems running in Docker inside WSL2, without container resource limits, and with client traffic passing through Docker networking on `127.0.0.1` (Section III-B). The two systems shared the same host, the same WSL2 and Docker environment and the same benchmark schedules. This shared environment does not make their conditions identical: the cache configurations, durability mechanisms and driver behavior were not equivalent, as described above. The environment does not invalidate the comparison made within it, but it limits how far the results transfer. Absolute latencies and throughputs include virtualization and container-networking overhead. Whether the observed ratios and patterns, as opposed to the absolute values, would persist on bare-metal hardware or with a networked client was not tested.
+
+The data regime limits transfer in a similar way. Each E1 dataset held 20,000 documents and fit in memory at the host level; E2 used up to 200,000 documents and E3 up to 760,000, but residency was not verified for these either. Measurements followed a warm-up phase, but actual cache residency was not fully verified for either system. At 16 KiB, the PostgreSQL table exceeded the 128 MB `shared_buffers` [-[20],-]{+[23],+} and buffer hit ratios were not recorded. Per-run residency of the MongoDB documents in the WiredTiger internal cache was likewise not verified. The results therefore do not extend to datasets larger than memory, to cold caches or to document sizes beyond 16 KiB.
+
+The workload design bounds the findings as well. With one client, E1 contains no contention among concurrent requests, so the results do not describe behavior under concurrent load or near saturation. Only three read-to-update ratios were tested. The comparison changed between the read-mostly (95:5) and update-heavy (50:50) workloads, but the point at which it changes, and its form between these ratios, cannot be determined from E1. Finally, the update results depend on the durability settings used, and consistency and durability configuration can strongly affect measured performance [-[16].-]{+[18].+} They should not be transferred to other durability configurations.
+diff --git a/docs/paper/sections/reference_renumbering_20261212.md b/docs/paper/sections/reference_renumbering_20261212.md
+new file mode 100644
+index 0000000..50fce74
+--- /dev/null
++++ b/docs/paper/sections/reference_renumbering_20261212.md
+@@ -0,0 +1,18 @@
+{+# Reference renumbering (Step 6e, 2026-12-12)+}
+
+{+Section files now number references in order of first citation (IEEE). Evidence sheets and review files written before this date use the **old** numbers.+}
+
+{+| Old | New | Source |+}
+{+|---|---|---|+}
+{+| [1]–[15] | [1]–[15] | unchanged |+}
+{+| [22] | [16] | Cooper et al., YCSB |+}
+{+| [24] | [17] | Raasveldt et al., Fair benchmarking |+}
+{+| [16] | [18] | Ferreira et al. |+}
+{+| [17] | [19] | Fotache et al. |+}
+{+| [23] | [20] | Belloni et al., DeepBench |+}
+{+| [18] | [21] | Urnikienė et al. |+}
+{+| [19] | [22] | Pandiangan and Tjahjono |+}
+{+| [20] | [23] | PostgreSQL docs 19.4 Resource Consumption |+}
+{+| [21] | [24] | PostgreSQL docs 19.7 Query Planning |+}
+
+{+Ranges were rewritten from the set of sources they cover: old "[14]–[19]" → "[14], [15], [18], [19], [21], [22]"; old "[17]–[19]" → "[19], [21], [22]"; "[9], [2]" → "[2], [9]". Checks: first-citation order 1–24; every "Author et al. [n]" matches the surname in entry [n]; 106 citation groups, 38 changed.+}

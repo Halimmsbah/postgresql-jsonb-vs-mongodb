@@ -3,7 +3,9 @@
 **Date:** 2026-12-12
 **Replaces:** `IEEE_PAPER_COMPLETE_HANDOFF.md` (2026-12-08, in Windows Downloads), which predates E2/E3 and says they were not executed. That file is now outdated in its scope, RQ status, section status and contributions. Its E1 facts and caveats (§4–§5 of that file) are still correct and are summarized in §4 below.
 **Repository:** `/home/halim/db-benchmark`, branch `e2-e3` (not pushed). Paper sources: `docs/paper/sections/*.md`.
-**Current stage:** Step 5 (single revision pass), content items a–g drafted and committed for the user's review. Length cuts, statistics upgrade, IEEE formatting and DOCX rebuild are not done yet.
+**Current stage (updated 2026-12-12, after Step 6 a–f):** content complete and approved through Step 5; E2/E3 merged into Section IV; references renumbered; full draft assembled (`docs/paper/paper_full_draft.md`, ~24,300 words total) and a plain review DOCX built (`paper_full_draft.docx`, `scripts/build_paper.py`). **Waiting for the page limit:** length cuts (~30%) and final IEEE formatting. Bootstrap CIs dropped (D-51).
+
+**Step 6 changes (supersede §6–§7 below where they differ):** title decided (D-51, Option 1); IV structure now A–F E1, G E2, H E3, I summary of all three (old IV-H/IV-I references relettered everywhere); III-I is a pointer to VI; Data and Code Availability in `07b_…`; abstract 250 words; references renumbered by first citation (old→new map in `sections/reference_renumbering_20261212.md`; evidence sheets keep old numbers); Tables S1/S2 in `08_appendix_supplementary_tables.md` (S2 reproduced in full); E2/E3 PostgreSQL/MongoDB ratios given as median of paired per-repetition ratios with min–max (`scripts/e2e3_paired_ratios.py`). Rebuild: `python3 scripts/build_paper.py` (+ `--docx` with a Python that has python-docx).
 
 ## 1. Executive status
 

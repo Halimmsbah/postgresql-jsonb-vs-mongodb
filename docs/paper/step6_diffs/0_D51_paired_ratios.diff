@@ -1,0 +1,59 @@
+c30235b D-51: title, paired per-repetition ratios instead of bootstrap CIs, IV-A Fig. 3 sentence
+
+diff --git a/docs/e2e3/DECISIONS.md b/docs/e2e3/DECISIONS.md
+index de74da5..76c3bee 100644
+--- a/docs/e2e3/DECISIONS.md
++++ b/docs/e2e3/DECISIONS.md
+@@ -101,3 +101,4 @@ Started 2026-12-11. Goal: run E2 (indexing, RQ2) and E3 (insertion, rest of RQ1)
+
+- **D-49. Short E3 runs kept (deviation from D-21; user decision).** 86 of the 320 accepted E3 runs (16 of 36 cells; 4.75–10.0 s) had a timed insertion below the 10 s target of D-21. The 10 s target was a design target for measurement stability, not a validity criterion: counts were set from the one-repetition calibration at 20,000 documents (D-33), and insertion rates rose at the larger final counts. The runs are kept, not rerun and not excluded; the paper states the deviation in Section IV-I1 and as a limitation in Section VI (E1, for comparison, flagged measured phases shorter than 30 s for review). Read-only sensitivity (`scripts/e2e3_verify_e3_short_runs.py`), using only repetitions whose compared runs all lasted ≥ 10 s: no conclusive faster-engine or COPY-vs-INSERT result reverses. Faster engine: unchanged in 3 cells, not evaluable in 9 (no such repetition), and in 4 cells that are inconclusive with all runs the 1–2 remaining repetitions favour one engine. COPY vs INSERT: unchanged in 8 cells, not evaluable in 7, and in 1 inconclusive cell (16 KiB d5 b100 none) the single remaining repetition favours INSERT. Because counts are equal within a cell, the short runs are the faster ones, so this restriction is biased toward slower runs; it is a check only and the tables are unchanged.
+- **D-50. Correction to D-13/D-22 (found 2026-12-12 while writing Section V).** D-22 states that `status`/`counter` are not indexed. This holds for PA, PB, MA and MB, but not for PC: a GIN `jsonb_path_ops` index on the whole document has entries for every value, including `status` and `counter`, so every E2 update changes PC's index entries. The paper (III-J, IV-H5) now says so. PC's update ratio (median update P50 / P0) was 1.04, 1.00, 1.03, 0.96, 0.99 (all runs, five datasets; 0.72 at 200k d5, window) and 0.96–1.06 without the window, the same range as the other indexes. No number changes; no mechanism is claimed.
+{+- **D-51. Paper decisions after Step 5 review (user, 2026-12-12).** (1) Title: "PostgreSQL JSONB versus MongoDB: An Experimental Evaluation of the Impact of Document Size, Nesting Depth and Indexing Strategy". (2) Bootstrap confidence intervals dropped: with n = 3 or 5 they are not meaningful. Wherever a PostgreSQL/MongoDB ratio is reported for E2/E3, the paper gives the median of the paired per-repetition ratios with its min–max (`scripts/e2e3_paired_ratios.py`); the only such ratio in the text is the 16 KiB full-scan comparison in V-G. E1 text stays as approved, with one sentence in IV-A noting that Fig. 3 shows the per-repetition ratios. (3) No new E2/E3 figures for now; revisit after the page limit is known.+}
+diff --git a/docs/paper/sections/04_experimental_results.md b/docs/paper/sections/04_experimental_results.md
+index ec5a183..449dd7c 100644
+--- a/docs/paper/sections/04_experimental_results.md
++++ b/docs/paper/sections/04_experimental_results.md
+@@ -6,7 +6,7 @@ The E1 experiment comprised 27 experimental cells formed by combining three docu
+
+Throughput is reported as the median of the three repetitions, accompanied by the minimum–maximum range. Latency values represent the median of the three per-run latency percentiles (P50, P95, and P99); percentiles were not pooled across repetitions. The PostgreSQL-to-MongoDB throughput ratio is calculated by dividing the median PostgreSQL throughput by the median MongoDB throughput. A ratio above 1.0 therefore indicates higher median throughput for PostgreSQL. These statistics are descriptive; no statistical-significance testing was performed.
+
+The results are presented by workload because the relative performance of the two database systems varied with the read-to-update composition. Document-size and nesting-depth observations are then summarized across the workloads. Median throughput is shown by document size in Fig. 1 and by nesting depth in Fig. 2. Fig. 3 presents the PostgreSQL-to-MongoDB throughput ratios, {+including the ratio within each repetition, so the paired per-repetition ratios behind each median ratio can be read from it.+} Fig. 4 and Fig. 5 present read and update latency, and Fig. 6 presents the individual Workload A repetitions.
+
+![Fig. 1. Throughput versus document size for Workloads C, B and A. Lines connect cells of equal nesting depth (solid: depth 1, dashed: depth 3, dotted: depth 5; filled markers: depth 1). Points: median of three repetitions; bars: range of the three repetitions. The size axis is logarithmic (base 2). Note the different y-axis ranges per workload.](../../../results/e1/figures/fig1_throughput_by_size.png)
+
+diff --git a/docs/paper/sections/05_discussion.md b/docs/paper/sections/05_discussion.md
+index 2488b4a..5368967 100644
+--- a/docs/paper/sections/05_discussion.md
++++ b/docs/paper/sections/05_discussion.md
+@@ -69,7 +69,7 @@ One candidate summary of the three experiments is that PostgreSQL leads when a r
+It holds for requests that return one or a few documents through an index that covers the whole predicate. PostgreSQL was faster in every paired repetition of E1's read-only and read-mostly workloads, with lower read latency at all three percentiles in all 27 E1 cells, including at 16 KiB. With the compound indexes, it was faster for Q2 in every repetition of all six E2 datasets. It also holds in that larger documents favored MongoDB on the read side. PostgreSQL's E1 advantage narrowed from 1.42–1.47 to 1.24–1.28 between 1 and 16 KiB. In E2, the full-scan comparison reversed between 1 and 16 KiB, and MongoDB was faster for Q1 at 16 KiB in every repetition.
+
+The summary fails in three respects.
+- **Total data volume.** The total data volume did not decide the outcome. At 200,000 documents of 1 KiB, PostgreSQL's full scan was faster than MongoDB's (58.967 versus 184.691 ms for Q1), although the data scanned was of the same order as at 20,000 documents of 16 KiB, where MongoDB was faster [-by a factor-]{+in every repetition (median paired PostgreSQL/MongoDB ratio+} of [-7 to 10.-]{+Q1 P50 10.47, range 9.46–10.51, at depth 1, and 7.00, range 6.92–14.33, at depth 5).+} The size of the individual document mattered rather than the total, which is consistent with PostgreSQL's out-of-line storage of large values [4] (Section V-B).
+- **Index scope.** Little returned data was not sufficient. With the single-field indexes, MongoDB was faster for Q2 at 200,000 documents and depth 5, which returns only 10 documents. At equal returned data, depth changed the Q1 comparison at 200,000 documents.
+- **Insertion.** Insertion did not follow the read-side pattern. MongoDB's advantage was clearest at 1 KiB with large batches, whereas at 16 KiB PostgreSQL was faster in most conclusive cells.
+
+diff --git a/scripts/e2e3_paired_ratios.py b/scripts/e2e3_paired_ratios.py
+new file mode 100644
+index 0000000..5ffb2c9
+--- /dev/null
++++ b/scripts/e2e3_paired_ratios.py
+@@ -0,0 +1,18 @@
+{+"""D-51: PostgreSQL/MongoDB ratios as the median of paired per-repetition ratios with min-max.+}
+{+Prints Q1/Q2 P50 ratios (PG/MG) for every E2 dataset and pair, all runs and excluding the window (orders 29-79)."""+}
+{+import json,glob,statistics as S+}
+{+d={}+}
+{+for f in glob.glob('results/e2/raw/*/run.json'):+}
+{+    r=json.load(open(f)); u=r['run']+}
+{+    for q in ('q1','q2'):+}
+{+        d[(u['count'],u['size_kb'],u['depth'],u['strategy'],u['rep'],q)]=(r['statistics']['queries'][q]['p50_ms'],u['order'])+}
+{+W=lambda o:29<=o<=79+}
+{+for (n,s,dp) in sorted({k[:3] for k in d}):+}
+{+    for pg,mg in (('P0','M0'),('PA','MA'),('PB','MB')):+}
+{+        for q in ('q1','q2'):+}
+{+            for excl in (False,True):+}
+{+                rs=[]+}
+{+                for rep in range(1,6):+}
+{+                    a,b=d.get((n,s,dp,pg,rep,q)),d.get((n,s,dp,mg,rep,q))+}
+{+                    if a and b and not (excl and (W(a[1]) or W(b[1]))): rs.append(a[0]/b[0])+}
+{+                if rs: print(n,s,dp,pg+'/'+mg,q,'excl' if excl else 'all',len(rs),f"median {S.median(rs):.2f} range {min(rs):.2f}-{max(rs):.2f}")+}

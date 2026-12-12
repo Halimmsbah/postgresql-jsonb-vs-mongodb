@@ -1,0 +1,40 @@
+diff --git a/docs/paper/sections/08_appendix_supplementary_tables.md b/docs/paper/sections/08_appendix_supplementary_tables.md
+index 536c936..9dc683f 100644
+--- a/docs/paper/sections/08_appendix_supplementary_tables.md
++++ b/docs/paper/sections/08_appendix_supplementary_tables.md
+@@ -19,4 +19,35 @@ TABLE S1: E2 query latency excluding the window runs, median P50 (ms)
+
+Excluding the window leaves one baseline run per system at 200,000 documents and depth 5. Update overhead without the window ranged from 0.95 to 1.06 in all datasets (Section IV-G5).
+
+TABLE S2: Rejected E3 runs compared with accepted runs of the same cell and [-method: see `docs/e2e3/e3_final_counts_sensitivity.md`, which has 26 rows (20 with an accepted comparison;-]{+method+}
+
+{+| Plan order | Retry | Size, depth | Batch | Index | Method | Swap-out (KiB) | Rejected (docs/s) | Accepted+} median [-ratio-]{+(docs/s, n) | Ratio |+}
+{+|---|---|---|---|---|---|---|---|---|---|+}
+{+| 99 |  | 4 KiB, d1 | 1,000 | PG-1/MG-1 | MongoDB | 4 | 19,012 | 17,921 (3) | 1.06 |+}
+{+| 297 |  | 4 KiB, d1 | 1,000 | PG-1/MG-1 | MongoDB | 4 | 22,491 | 17,921 (3) | 1.26 |+}
+{+| 96 |  | 4 KiB, d1 | 1,000 | none | MongoDB | 12 | 23,669 | 17,636 (3) | 1.34 |+}
+{+| 309 |  | 4 KiB, d1 | 1,000 | none | MongoDB | 12 | 22,320 | 17,636 (3) | 1.27 |+}
+{+| 3 |  | 4 KiB, d3 | 100 | none | MongoDB | 16 | 17,695 | 17,345 (3) | 1.02 |+}
+{+| 108 |  | 4 KiB, d5 | 1,000 | PG-1/MG-1 | MongoDB | 4 | 21,889 | 23,450 (3) | 0.93 |+}
+{+| 18 |  | 16 KiB, d1 | 100 | PG-1/MG-1 | MongoDB | 8 | 5,766 | 4,784 (3) | 1.21 |+}
+{+| 12 |  | 16 KiB, d1 | 100 | none | MongoDB | 4 | 4,357 | 4,743 (3) | 0.92 |+}
+{+| 151 |  | 16 KiB, d1 | 100 | none | MongoDB | 12 | 5,597 | 4,743 (3) | 1.18 |+}
+{+| 63 |  | 16 KiB, d1 | 1,000 | none | MongoDB | 32 | 8,109 | 5,974 (3) | 1.36 |+}
+{+| 145 |  | 16 KiB, d1 | 1,000 | none | MongoDB | 728 | 7,805 | 5,974 (3) | 1.31 |+}
+{+| 6 |  | 16 KiB, d3 | 100 | PG-1/MG-1 | MongoDB | 216 | 4,066 | 4,851 (2) | 0.84 |+}
+{+| 6 | yes | 16 KiB, d3 | 100 | PG-1/MG-1 | MongoDB | 12 | 3,757 | 4,851 (2) | 0.77 |+}
+{+| 4 |  | 16 KiB, d3 | 100 | PG-1/MG-1 | PG INSERT | 4 | 4,408 | 4,174 (3) | 1.06 |+}
+{+| 93 |  | 16 KiB, d3 | 100 | none | MongoDB | 4 | 4,911 | 5,008 (3) | 0.98 |+}
+{+| 66 |  | 16 KiB, d3 | 1,000 | PG-1/MG-1 | MongoDB | 16 | 9,279 | 7,006 (3) | 1.32 |+}
+{+| 142 |  | 16 KiB, d3 | 1,000 | PG-1/MG-1 | MongoDB | 2,696 | 6,311 | 7,006 (3) | 0.90 |+}
+{+| 102 |  | 16 KiB, d3 | 1,000 | none | MongoDB | 24 | 5,617 | – (0) | – |+}
+{+| 187 |  | 16 KiB, d3 | 1,000 | none | MongoDB | 164 | 6,304 | – (0) | – |+}
+{+| 315 |  | 16 KiB, d3 | 1,000 | none | MongoDB | 20 | 5,252 | – (0) | – |+}
+{+| 102 | yes | 16 KiB, d3 | 1,000 | none | MongoDB | 32 | 5,336 | – (0) | – |+}
+{+| 187 | yes | 16 KiB, d3 | 1,000 | none | MongoDB | 3,368 | 5,478 | – (0) | – |+}
+{+| 315 | yes | 16 KiB, d3 | 1,000 | none | MongoDB | 3,112 | 5,747 | – (0) | – |+}
+{+| 78 |  | 16 KiB, d5 | 1,000 | PG-1/MG-1 | MongoDB | 8 | 5,651 | 6,705 (3) | 0.84 |+}
+{+| 124 |  | 16 KiB, d5 | 1,000 | PG-1/MG-1 | MongoDB | 8 | 7,150 | 6,705 (3) | 1.07 |+}
+{+| 270 |  | 16 KiB, d5 | 1,000 | PG-1/MG-1 | MongoDB | 4 | 7,582 | 6,705 (3) | 1.13 |+}
+
+{+Ratio: rejected rate divided by the median rate of the accepted runs of the same cell and method; 20 runs have a comparison (median+} 1.06, range 0.77 to 1.36). [-The table is reproduced-]{+All 26 runs were rejected by the swap rule (swap-in 0). Rejected runs are not used+} in the [-supplementary material.-]{+results.+}
