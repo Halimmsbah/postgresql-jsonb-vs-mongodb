@@ -45,7 +45,7 @@ E2 adds three construct limitations.
 - **Query forms.** PG-GIN used the containment form of the queries, whereas the other PostgreSQL configurations used path extraction. Its comparison with them therefore involves two query forms as well as two index types.
 - **Updated fields.** The update-overhead measure applies to updates of fields that the B-tree and MongoDB indexes do not cover, and is measured at the median only.
 
-In E3, the insertion rate includes serialization of each batch in the client driver, and MB/s refers to compact JSON bytes, not to the bytes stored by either system.
+In E3, the insertion rate includes serialization of each batch in the client driver.
 
 ## D. Statistical-Conclusion Validity
 
