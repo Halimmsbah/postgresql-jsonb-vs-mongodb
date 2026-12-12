@@ -143,7 +143,10 @@ Note: the "per-rep lowest Q2" output of V-E2 in the EXCL version compares only t
 |---|---|---|
 | 3 methods, batch 100/1,000, 9 size/depth combinations, 2 index states, 36 cells, 3 repetitions, 324 runs | | DEC D-15, D-16; `design.e3_plan(3)` |
 | Count from a one-repetition calibration at 20,000 documents, target ≥ 10 s for the fastest method; counts 40,000–760,000 | | DEC D-21, D-33; `docs/e2e3/e3_counts.json` |
-| 86 of 320 accepted runs below 10 s, in 16 of 36 cells; range 4.7–10.0 s | RAW-E3 `statistics.insert_time_s` < 10: by size and method, 1 KiB 16 MongoDB / 14 COPY / 10 INSERT; 4 KiB 11 / 10 / 2; 16 KiB 11 / 9 / 3; minimum 4.75 s (16 KiB d5 b100 with index) | V-E3 (last block); **deviation from D-21, to be logged** |
+| 86 of 320 accepted runs below 10 s, in 16 of 36 cells; range 4.7–10.0 s | RAW-E3 `statistics.insert_time_s` < 10: by size and method, 1 KiB 16 MongoDB / 14 COPY / 10 INSERT; 4 KiB 11 / 10 / 2; 16 KiB 11 / 9 / 3; minimum 4.75 s (16 KiB d5 b100 with index) | V-E3 (last block); deviation from D-21, logged as DEC D-49 |
+| 10 s was a design target for stability, not a validity criterion; runs kept | | DEC D-49 (user decision 2026-12-12) |
+| E1 flagged measured phases shorter than 30 s for review | | Section III-E and III-H (E1 text) |
+| Short-run sensitivity: no conclusive result reverses; 9 (engine) and 7 (COPY vs INSERT) of the 16 cells have no repetition with all compared runs ≥ 10 s | engine: 3 unchanged, 9 not evaluable, 4 inconclusive cells now one-sided on 1–2 repetitions; COPY vs INSERT: 8 unchanged, 7 not evaluable, 1 inconclusive cell (16 KiB d5 b100 none) one-sided on 1 repetition. Biased toward slower runs (equal counts within a cell). | `scripts/e2e3_verify_e3_short_runs.py`; DEC D-49 |
 | Counts differ between index states in 15 of 18 groups | | DEC D-43 |
 | 346 attempts, 320 accepted, 26 rejected, all by the swap rule, swap-in 0 | | T-E3S "Counts"; DEC D-35, D-48 |
 | 25 MongoDB, 1 PostgreSQL rejected | the only PostgreSQL row is order 4 (pg_insert) | T-E3S rejected-run table |
@@ -169,7 +172,7 @@ Note: the "per-rep lowest Q2" output of V-E2 in the EXCL version compares only t
 
 ## 9. Items for the user's review
 
-1. **E3 10 s window.** Adjustment A required at least 10 s. The counts were set from calibration as agreed, but 86 accepted runs (27 %) fell below 10 s, with a minimum of 4.75 s. The text states this. Whether to accept it, rerun those cells with higher counts, or exclude them is the user's decision.
+1. **E3 10 s window.** Decided 2026-12-12: runs kept (DEC D-49); sensitivity reported in IV-I1; limitation to be added in Section VI.
 2. **Section III-D cross-reference.** The generator facts (D-46) are referred to as Section III-D, which does not yet state them. The methodology update is pending.
 3. **E2 methodology.** The strategy codes (PG-0…MG-2), the query definitions and the protocol are defined in IV-H1 only briefly. They belong in Section III.
 4. **Table S2** points to `docs/e2e3/e3_final_counts_sensitivity.md` instead of reproducing all 26 rows.
