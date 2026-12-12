@@ -1,0 +1,24 @@
+13ae7b3 Step 5g: abstract covers E1-E3; title options proposed (not applied)
+
+diff --git a/docs/paper/sections/00_abstract.md b/docs/paper/sections/00_abstract.md
+index dd11e12..8669df7 100644
+--- a/docs/paper/sections/00_abstract.md
++++ b/docs/paper/sections/00_abstract.md
+@@ -1,5 +1,17 @@
+{+<!-- Title proposal (Step 5g, for the user's decision):+}
+{+     Option 1 (original title, as proposed by the user):+}
+{+       PostgreSQL JSONB versus MongoDB: An Experimental Evaluation of the Impact of Document Size, Nesting Depth and Indexing Strategy+}
+{+     Option 2 (also covers insertion and workload composition):+}
+{+       PostgreSQL JSONB versus MongoDB: An Experimental Evaluation of Document Size, Nesting Depth, Indexing and Workload Effects on Reads, Updates and Bulk Insertion+}
+{+     Recommendation: Option 1. It is shorter and names the three factors behind the RQs; the abstract covers updates and insertion. -->+}
+
+# Abstract
+
+PostgreSQL, through its JSONB data type, and MongoDB both store semi-structured [-documents, yet-]{+documents. However,+} the reviewed {+direct+} comparisons of the two systems do not vary document [-size, nesting depth-]{+characteristics, indexing+} and [-the read-to-update ratio-]{+workload+} as controlled factors. This paper reports [-experiment E1, a-]{+three+} controlled [-comparison of-]{+experiments that compare+} PostgreSQL 19.0 and MongoDB 8.0.18 [-using primary-key point reads and point updates issued by-]{+with+} a single [-client. Document-]{+client on identical, deterministically generated datasets:+}
+{+- E1 varied document+} size (1, 4 and 16 KiB), nesting depth (1, 3 and 5 levels) and the read-to-update ratio (100:0, 95:5 and 50:50) [-were varied over identical, deterministically generated datasets of-]{+for primary-key reads and updates (162 runs).+}
+{+- E2 compared single-field, compound and GIN indexes for two equality queries on+} 20,000[-documents, with three repetitions per configuration-] and [-162-]{+200,000 documents (182 runs).+}
+{+- E3 compared three bulk-insertion methods (320+} accepted [-runs.-]{+runs).+}
+
+In the read-only and read-mostly workloads, PostgreSQL achieved [-higher-]{+1.24 to 1.47 times MongoDB's+} throughput in every configuration and[-every paired-] repetition, [-at 1.24 to 1.47 times that of MongoDB;-]{+and+} its advantage narrowed as [-document size increased, and its read latency was lower in all 27 configurations. Apart from a non-monotonic dip at 16 KiB, nesting depth had little systematic influence on these workloads.-]{+documents grew.+} In the update-heavy workload, {+five of nine configurations were inconclusive. With compound indexes,+} PostgreSQL [-was faster-]{+had the lowest latency for the two-field query+} in every [-repetition in four configurations, while five remained inconclusive at three repetitions;-]{+dataset, but with only a single-field index+} its[-update-] latency [-was lower-]{+rose more than MongoDB's. Unindexed full scans favored PostgreSQL+} at [-the median in eight configurations but higher-]{+1 KiB and MongoDB+} at {+16 KiB. A GIN index was 9 to 85 times larger than+} the [-99th percentile in four. The results show workload--]{+compound B-tree index,+} and [-percentile-dependent differences rather-]{+no index visibly changed median latency for the tested updates. Bulk insertion favored MongoDB at 1 KiB with batches of 1,000 documents, while at larger sizes many comparisons were inconclusive. Rather+} than general superiority of either [-system. Secondary-index strategies and insertion performance were not evaluated-]{+system, the results show differences that depend on workload, percentile, index coverage+} and [-are left to future experiments.-]{+document size.+}
+
+**Index Terms**—Benchmarking, document databases, {+indexing,+} JSONB, MongoDB, NoSQL, performance evaluation, PostgreSQL, semi-structured data.
