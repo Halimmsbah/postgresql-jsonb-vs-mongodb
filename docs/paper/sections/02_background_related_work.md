@@ -53,13 +53,13 @@ Configuration choices can also strongly affect measured performance. Ferreira et
 
 The choice of metric shapes a comparison as well. Fotache et al. [19] compared distributed PostgreSQL/Citus and MongoDB clusters of 3, 6 and 9 nodes on TPC-H data at 0.01 GB and 0.1 GB, converted to a denormalized JSON schema for MongoDB. They executed 296 SQL queries, mapped to the MongoDB Aggregation Framework, and recorded whether each query completed within a 10-minute timeout, rather than measuring execution time.
 
+Benchmarks designed specifically for JSON data also vary document characteristics. Belloni et al. [20] specified DeepBench, an extensible and scalable benchmark for nested JSON data and queries over JSON documents. It provides configurable domain-independent scale levels, such as document size and the number of concurrent users, and JSON-specific scale levels, such as object and array nesting. Its authors evaluated well-known document stores with a prototype implementation.
+
 Throughput and latency are complementary measures. Throughput is the number of operations completed per unit of time, whereas latency is the time required to complete an individual operation. Reporting both gives a more complete description of system behavior, particularly when the workload composition changes.
 
 The present research adopts this workload-oriented perspective. Its first experiment, E1, uses the read-to-update proportions of YCSB workloads A, B and C [16] for primary-key reads and updates, but selects documents uniformly rather than with a Zipfian distribution, and varies document size and nesting depth as controlled factors (Section III-E).
 
 ## F. Recent Comparative Experimental Studies
-
-Benchmarks designed specifically for JSON data also vary document characteristics. Belloni et al. [20] specified DeepBench, an extensible and scalable benchmark for nested JSON data and queries over JSON documents. It provides configurable domain-independent scale levels, such as document size and the number of concurrent users, and JSON-specific scale levels, such as object and array nesting. Its authors evaluated well-known document stores with a prototype implementation.
 
 The recent studies reviewed here that compare PostgreSQL and MongoDB directly differ considerably in their experimental configurations.
 
@@ -71,7 +71,7 @@ Overall, these studies show that comparisons of PostgreSQL and MongoDB depend st
 
 ## G. Research Positioning and Identified Gap
 
-The studies reviewed above, published in 2025 and 2026, indicate that measured database performance depends on the data, the workload and the system configuration [14], [15], [18], [19], [21], [22]; the direct comparisons among them show that the relative performance of PostgreSQL and MongoDB varies with these conditions [19], [21], [22]. They also differ in their objectives:
+The recent studies reviewed above, published in 2025 and 2026 [14], [15], [18], [19], [21], [22], indicate that measured database performance depends on the data, the workload and the system configuration; the direct comparisons among them show that the relative performance of PostgreSQL and MongoDB varies with these conditions [19], [21], [22]. They also differ in their objectives:
 
 * read-only analytical queries on mostly non-indexed e-commerce data [21];
 * application-level concurrency on a single real-world nested dataset [22];
