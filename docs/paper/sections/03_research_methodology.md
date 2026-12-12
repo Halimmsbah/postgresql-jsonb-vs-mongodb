@@ -28,7 +28,7 @@ The benchmark client communicated with the database containers through local por
 
 Both systems executed single-document operations through their respective primary-key lookup mechanisms. PostgreSQL stored each document in a JSONB column of a table with a `BIGINT` primary key, and no additional indexes were created. MongoDB stored documents in a collection with BSON `Int64` identifiers and retained only its default `_id_` index.
 
-For PostgreSQL, `fsync`, `synchronous_commit` and `full_page_writes` were enabled and verified before execution. The `max_parallel_workers_per_gather` setting was set to zero for the benchmark session. Transactions used autocommit with the `read committed` isolation level, so each update was committed as an individual statement. The server configuration was not modified: `shared_buffers` remained at its default of 128 MB [20], `effective_cache_size` remained at its default of 4 GB [21], which is a planner estimate only and allocates no memory, and autovacuum remained enabled with its default settings. The psycopg driver's automatic statement preparation was left at its defaults, so statements were prepared on the server after five executions; PyMongo has no equivalent mechanism.
+For PostgreSQL, `fsync`, `synchronous_commit` and `full_page_writes` were enabled and verified before execution. The `max_parallel_workers_per_gather` setting was set to zero for the benchmark session. Transactions used autocommit with the `read committed` isolation level, so each update was committed as an individual statement. The server configuration was not modified: `shared_buffers` remained at its default of 128 MB [23], `effective_cache_size` remained at its default of 4 GB [24], which is a planner estimate only and allocates no memory, and autovacuum remained enabled with its default settings. The psycopg driver's automatic statement preparation was left at its defaults, so statements were prepared on the server after five executions; PyMongo has no equivalent mechanism.
 
 For MongoDB, the write concern was configured as `{w: 1, j: true}` for loading and update operations. Operations were performed as individual single-document requests without multi-document transactions or sessions, and the collection and its index used the default binary (`simple`) collation. The WiredTiger cache retained its default maximum configured size of approximately 2.85 GiB, which is consistent with the documented default of 50% of (RAM − 1 GB) [5] applied to the memory visible inside WSL2.
 
@@ -132,7 +132,7 @@ E2 used the testbed, database configuration and durability settings of E1 (Secti
 - PG-0: PostgreSQL primary key only (baseline).
 - PG-1: a B-tree expression index on the `category` value, extracted as text with the `#>>` operator and the `"C"` collation.
 - PG-2: a compound B-tree expression index on `category` and `region`, defined in the same way.
-- PG-GIN: a GIN index with the `jsonb_path_ops` operator class on the whole document [9], [2].
+- PG-GIN: a GIN index with the `jsonb_path_ops` operator class on the whole document [2], [9].
 - MG-0: MongoDB `_id_` index only (baseline).
 - MG-1: a single-field index on `category`.
 - MG-2: a compound index on `category` and `region`.
