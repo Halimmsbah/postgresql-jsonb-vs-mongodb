@@ -8,7 +8,8 @@ from unittest import mock
 
 from bench.db.base import check_resettable, resettable, UnsafeResetError
 from bench.e2e3 import design
-from bench.e2e3.cli import run_stage, stop_reason
+from bench.e2e3.cli import run_continuation, run_stage, stop_reason
+from bench.e2e3.runs import settle
 from bench.e2e3.diskstats import parse, summarize
 from bench.e2e3.sessions import PgSession, numeric_delta
 from bench.generator import load_config
@@ -227,6 +228,62 @@ class Config(unittest.TestCase):
     def test_e3_counts_beyond_default(self):
         cfg = load_config(size_kb=1, depth=1, count=150_000, seed=42)
         self.assertEqual(cfg.count, 150_000)
+
+
+class Continuation(unittest.TestCase):
+    def _plan(self, n):
+        return [{"order": i, "rep": 1, "method": "pg_copy"} for i in range(1, n + 1)]
+
+    def _run(self, plan, prior, outcome):
+        calls = []
+
+        def fake(run, **kw):
+            calls.append(dict(run))
+            st = outcome(run)
+            return Path("/nonexistent") / str(run["order"]), {"status": st, "failures": [] if st == "accepted" else ["x"]}
+        with tempfile.TemporaryDirectory(dir=failclosed.tmp_root()) as d:
+            rep = run_continuation(plan, prior, 3600, log_dir=Path(d), execute=fake,
+                                   free_fn=lambda: {"/": 10 ** 12}, logs_fn=lambda: {})
+        return rep, calls
+
+    def test_resume_then_one_retry_each(self):
+        plan = self._plan(40)
+        prior = [{"order": i, "run": plan[i - 1], "status": "rejected" if i in (2, 5) else "accepted"}
+                 for i in range(1, 11)]
+        rep, calls = self._run(plan, prior, lambda r: "rejected" if r["order"] in (15, 5) and not
+                               (r.get("retry") and r["order"] == 15) else "accepted")
+        main = [c["order"] for c in calls if not c.get("retry")]
+        retry = [c["order"] for c in calls if c.get("retry")]
+        self.assertEqual(main, list(range(11, 41)))
+        self.assertEqual(retry, [2, 5, 15])                      # one retry each, plan order
+        self.assertEqual(rep["failed_after_retry"], 1)           # order 5 failed twice
+        self.assertEqual(rep["missing_orders"], [5])
+        self.assertFalse(rep["stopped"])
+
+    def test_stop_counts_only_failed_retries(self):
+        plan = self._plan(40)                                    # 5 % of 40 = 2
+        rep, calls = self._run(plan, [], lambda r: "rejected" if r["order"] <= 10 else "accepted")
+        self.assertEqual(len([c for c in calls if not c.get("retry")]), 40)   # no stop during the main pass
+        self.assertTrue(rep["stopped"])
+        self.assertEqual(rep["failed_after_retry"], 3)
+
+    def test_prior_must_match_plan(self):
+        plan = self._plan(5)
+        with self.assertRaises(ValueError):
+            self._run(plan, [{"order": 1, "run": {"order": 1, "rep": 2}, "status": "accepted"}], lambda r: "accepted")
+
+    def test_settle(self):
+        seq = iter([(5_000, 10), (5_100, 12), (5_100, 12), (5_101, 12), (5_101, 12)])
+        t = [0.0]
+
+        def sleep(s):
+            t[0] += s
+        out = settle(sample=lambda: next(seq), sleep=sleep, clock=lambda: t[0], mem_tol=50)
+        self.assertTrue(out["settled"])
+        self.assertEqual(out["waited_s"], 15.0)
+        out = settle(sample=lambda: (0, int(t[0])), sleep=sleep, clock=lambda: t[0], max_s=60)
+        self.assertFalse(out["settled"])
+        self.assertLessEqual(out["waited_s"], 65)
 
 
 if __name__ == "__main__":

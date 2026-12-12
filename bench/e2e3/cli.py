@@ -139,6 +139,80 @@ def run_stage(experiment: str, runs: list[dict], estimate_s: float, *, kind: str
     return report
 
 
+def read_progress(paths) -> list[dict]:
+    rows = []
+    for p in paths:
+        rows += [json.loads(l) for l in open(p) if l.strip()]
+    return rows
+
+
+def run_continuation(plan: list[dict], prior: list[dict], estimate_s: float, *, attest: bool = False,
+                     log_dir: Path | None = None, execute=None, free_fn=disk_free,
+                     logs_fn=container_log_bytes) -> dict:
+    """D-36..D-38: run the plan orders not yet run, then exactly one retry of every plan order still without an
+    accepted run. The 5 % stop counts only runs still invalid after their retry (against len(plan))."""
+    from .runs import execute_e3_run
+    execute = execute or (lambda run, **kw: execute_e3_run(run, settle_wait=True, **kw))
+    log_dir = Path(log_dir or ROOT / "results" / "e3" / "stage_logs")
+    log_dir.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    progress = log_dir / f"{stamp}_raw_continuation_progress.jsonl"
+    by_order = {r["order"]: r for r in plan}
+    for row in prior:
+        if row["run"] != by_order.get(row["order"]):
+            raise ValueError(f"prior run {row['order']} does not match the plan")
+    done = {r["order"] for r in prior}
+    accepted = {r["order"] for r in prior if r["status"] == "accepted"}
+    retried = {r["order"] for r in prior if r["run"].get("retry")}
+    t0 = time.time()
+    counts = {"main": {}, "retry": {}}
+    failed_after_retry, reason = 0, None
+    logs_start, free_start = logs_fn(), free_fn()
+    reason = disk_stop(free_start)
+
+    def one(run, phase):
+        nonlocal failed_after_retry
+        folder, rec = execute(run, attest=attest, kind="raw")
+        status = rec.get("status")
+        counts[phase][status] = counts[phase].get(status, 0) + 1
+        if status == "accepted":
+            accepted.add(run["order"])
+        elif phase == "retry":
+            failed_after_retry += 1
+        elapsed = time.time() - t0
+        with open(progress, "a") as fh:
+            fh.write(json.dumps({"phase": phase, "order": run["order"], "run": run, "status": status,
+                                 "folder": str(folder), "elapsed_s": round(elapsed, 1),
+                                 "abort_reason": rec.get("abort_reason"), "failures": rec.get("failures"),
+                                 "settle": rec.get("settle"), "free_bytes": free_fn()}) + "\n")
+        print(f"[e3 {phase}] order {run['order']} {status} {Path(folder).name} ({elapsed / 60:.1f} min)", flush=True)
+        return stop_reason("e3", run, rec, failed_after_retry, len(plan), elapsed, estimate_s, free_fn())
+
+    main_runs = [r for r in plan if r["order"] not in done]
+    for run in ([] if reason else main_runs):
+        reason = one(run, "main")
+        if reason:
+            break
+    retries = []
+    if not reason:
+        retries = [{**r, "retry": 1} for r in plan if r["order"] not in accepted and r["order"] not in retried]
+        for run in retries:
+            reason = one(run, "retry")
+            if reason:
+                break
+    missing = sorted(o for o in by_order if o not in accepted)
+    report = {"experiment": "e3", "phase": "continuation", "planned": len(plan), "prior_runs": len(prior),
+              "main_runs": len(main_runs), "retries_planned": len(retries), "counts": counts,
+              "failed_after_retry": failed_after_retry, "accepted_orders": len(accepted),
+              "missing_orders": missing, "stopped": reason is not None, "stop_reason": reason,
+              "elapsed_s": round(time.time() - t0, 1), "estimate_s": estimate_s, "progress_log": str(progress),
+              "disk_free_start": free_start, "disk_free_end": free_fn(),
+              "container_log_bytes_start": logs_start, "container_log_bytes_end": logs_fn()}
+    (log_dir / f"{stamp}_raw_continuation_report.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2), flush=True)
+    return report
+
+
 def wal_timing(on: bool, attest: bool) -> dict:
     from bench.db.connections import PostgresSettings, connect_postgres, read_env_file
     from bench.e1.environment import ENV_FILE, Docker, docker_desktop_status, switch_to, verify_identity
@@ -182,6 +256,12 @@ def main(argv=None) -> int:
     a.add_argument("--calibration", action="store_true",
                    help="smoke-kind E3 timing pass: stop only on aborted runs (validity of sub-second windows ignored)")
     a.add_argument("--attest-docker-desktop-closed", action="store_true")
+    a = sub.add_parser("resume-e3")
+    a.add_argument("--reps", type=int, required=True)
+    a.add_argument("--counts", required=True)
+    a.add_argument("--prior", nargs="+", required=True, help="progress logs of the stopped E3 stage")
+    a.add_argument("--estimate-s", type=float, required=True)
+    a.add_argument("--attest-docker-desktop-closed", action="store_true")
     args = p.parse_args(argv)
 
     if args.cmd == "plan":
@@ -220,6 +300,11 @@ def main(argv=None) -> int:
         report = run_stage(args.experiment, runs, args.estimate_s, attest=args.attest_docker_desktop_closed,
                            baseline_rounds=args.baseline_rounds, kind=args.kind,
                            calibration=args.calibration and args.kind == "smoke")
+        return 2 if report["stopped"] else 0
+    if args.cmd == "resume-e3":
+        plan = design.e3_plan(args.reps, load_counts(args.counts))
+        report = run_continuation(plan, read_progress(args.prior), args.estimate_s,
+                                  attest=args.attest_docker_desktop_closed)
         return 2 if report["stopped"] else 0
     return 1
 

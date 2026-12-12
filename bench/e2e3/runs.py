@@ -112,6 +112,31 @@ def update_ops(cfg, phase: str, n: int):
     return ops[:n]
 
 
+def _meminfo() -> tuple[int, int]:
+    """(MemAvailable bytes, pswpout pages) from /proc."""
+    avail = next(int(l.split()[1]) * 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable:"))
+    pswpout = next(int(l.split()[1]) for l in open("/proc/vmstat") if l.startswith("pswpout "))
+    return avail, pswpout
+
+
+def settle(max_s: float = 60.0, interval: float = 5.0, mem_tol: int = 50 * 1024 ** 2, sample=_meminfo,
+           sleep=time.sleep, clock=time.monotonic) -> dict:
+    """D-38: wait until MemAvailable is stable (< 50 MiB change) and pswpout is unchanged over two consecutive
+    intervals, for at most max_s; then continue regardless. Returns what happened."""
+    t0 = clock()
+    samples = [sample()]
+    stable = 0
+    while clock() - t0 < max_s:
+        sleep(interval)
+        samples.append(sample())
+        (a0, s0), (a1, s1) = samples[-2], samples[-1]
+        stable = stable + 1 if (abs(a1 - a0) < mem_tol and s1 == s0) else 0
+        if stable >= 2:
+            break
+    return {"settled": stable >= 2, "waited_s": round(clock() - t0, 1), "samples": len(samples),
+            "mem_available_bytes": samples[-1][0], "pswpout_delta": samples[-1][1] - samples[0][1]}
+
+
 def time_queries(session, requests, keep_ids: set[int] | None = None, clock=time.perf_counter_ns):
     """Timed loop: one driver call per query; ids of the selected queries are kept for checking."""
     n = len(requests)
@@ -320,7 +345,7 @@ def execute_e2_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
 # ================================================================================== E3
 def execute_e3_run(run: dict, kind: str = "raw", *, docker: Docker | None = None, manage_containers: bool = True,
                    attest: bool = False, results_base: Path | None = None,
-                   env_file: str | None = None) -> tuple[Path, dict]:
+                   env_file: str | None = None, settle_wait: bool = False) -> tuple[Path, dict]:
     engine, method, size, depth, rep = run["engine"], run["method"], run["size_kb"], run["depth"], run["rep"]
     batch, index, n_docs = int(run["batch"]), run["index"], int(run["n_docs"])
     if design.E3_METHODS.get(method) != engine:
@@ -354,6 +379,8 @@ def execute_e3_run(run: dict, kind: str = "raw", *, docker: Docker | None = None
         record["index_build"] = session.build_index(strategy, depth)
         record["secondary_indexes"] = session.secondary_indexes()
         record["stabilization"] = session.stabilize()
+        if settle_wait:
+            record["settle"] = settle()
         step("empty target ready")
         sql = session.insert_sql(batch) if method == "pg_insert" else None
         c0 = session.counters()
