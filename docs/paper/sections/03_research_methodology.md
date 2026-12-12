@@ -182,4 +182,6 @@ These factors form 36 cells. Each method was run three times per cell, giving 32
 - Before each run, the runner waited until available memory was stable (change below 50 MiB) and no swap-out occurred over two consecutive 5 s samples, for at most 60 s.
 - After the main pass, every plan position without an accepted run was retried once, with no further retries.
 
+One continuation run was interrupted by a process termination before it had recorded any data; it was run again as a normal run, not as a retry.
+
 Rejected runs were kept in the raw data and are compared with the accepted runs in a supplementary table. E3 ran from 11 to 12 December 2026. The first pass used benchmark code commit `bd4124a`, and the continuation used commit `b523731`, which added the settle wait and the retry procedure.
