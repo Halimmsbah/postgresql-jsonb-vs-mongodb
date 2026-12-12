@@ -110,6 +110,7 @@ Bold = inconclusive (marked † in Table III).
 | HOT share without an index: 0.49–0.55 (20k 1 KiB), 0.94 (16 KiB), 0.07–0.09 (200k) | 0.550, 0.494; 0.939, 0.939; 0.085, 0.071 | V-E2 ("HOT", P0) from RAW-E2 `counters.updates.table.n_tup_hot_upd / n_tup_upd` |
 | With an index: 0.034–0.039; 0.000; 0.004–0.008 | identical for PA, PB and PC within a dataset | V-E2 |
 | Non-HOT update recomputes indexed expressions | ref. [10] | — |
+| PG-GIN indexes status/counter; its update overhead 0.96–1.04 (all, five datasets) and 0.96–1.06 (excl., six) | PC: ALL 1.04, 1.00, 1.03, 0.96, 0.99 (200k d5 0.72); EXCL 0.99, 0.99, 1.01, 0.96, 0.98, 1.06 | V-E2 "upd ratio"; DEC D-50 |
 | MongoDB update maintains indexes whose keys it affects | ref. [13] | — |
 
 ## 5. Section IV-H6 (window)
