@@ -1,4 +1,4 @@
-# Section IV-H/IV-I: E2 and E3 Results Evidence Sheet
+# Section IV-G/IV-H: E2 and E3 Results Evidence Sheet
 
 **Date:** 2026-12-12.
 **Purpose:** this sheet maps every number in `04b_results_e2_e3.md` to its source. It is not paper text.
@@ -28,7 +28,7 @@ Run the scripts from the repository root: `python3 scripts/<name>.py`.
 - **Update overhead:** median update P50 with the index divided by the median update P50 of the same engine's baseline, on the same dataset and the same run set.
 - **E3 faster engine:** the faster PostgreSQL method (INSERT or COPY) compared with MongoDB, repetition by repetition.
 
-## 1. Section IV-H1 (E2 runs and reporting)
+## 1. Section IV-G1 (E2 runs and reporting)
 
 | Text | Value | Source |
 |---|---|---|
@@ -40,7 +40,7 @@ Run the scripts from the repository root: `python3 scripts/<name>.py`.
 | Window runs | 51 (orders 29–79) | DEC D-40; T-E2 §C |
 | Window runs per dataset | 11/35, 9/35, 10/35, 8/35, 4/21, 9/21 | RAW-E2 (counted by `run.order`) |
 
-## 2. Table III and Section IV-H2/H3 (query latency)
+## 2. Table III and Section IV-G2/H3 (query latency)
 
 All Table III values come from T-E2 §A (columns Q1 P50 and Q2 P50) and were re-checked with V-E2 ("VERSION ALL" rankings).
 
@@ -82,7 +82,7 @@ Bold = inconclusive (marked † in Table III).
 | Q1 P99 at 200k d1: 2.22–4.77 ms | 3.76, 2.22, 4.77, 3.14, 2.86 | V-E2 (ALL) |
 | Both engines, all repetitions; ≈ 1.5 slow queries per 200; regular; not parameter-specific | 30–40 queries > 10 ms per run; gaps ≈ 0.2–0.4 s; slowest keys differ between runs | DEC D-41 (latency traces of the repetition-1 runs and of PG-2 rep 3) |
 
-## 3. Table IV and Section IV-H4 (index size and build time)
+## 3. Table IV and Section IV-G4 (index size and build time)
 
 | Text claim | Values | Source |
 |---|---|---|
@@ -99,7 +99,7 @@ Bold = inconclusive (marked † in Table III).
 | GIN longest build in every dataset | | V-E2X |
 | Expression evaluated per row; out-of-line storage | refs. [10], [4]; "consistent with", not isolated | — |
 
-## 4. Section IV-H5 (update overhead)
+## 4. Section IV-G5 (update overhead)
 
 | Text claim | Values | Source |
 |---|---|---|
@@ -113,7 +113,7 @@ Bold = inconclusive (marked † in Table III).
 | PG-GIN indexes status/counter; its update overhead 0.96–1.04 (all, five datasets) and 0.96–1.06 (excl., six) | PC: ALL 1.04, 1.00, 1.03, 0.96, 0.99 (200k d5 0.72); EXCL 0.99, 0.99, 1.01, 0.96, 0.98, 1.06 | V-E2 "upd ratio"; DEC D-50 |
 | MongoDB update maintains indexes whose keys it affects | ref. [13] | — |
 
-## 5. Section IV-H6 (window)
+## 5. Section IV-G6 (window)
 
 | Text claim | Values | Source |
 |---|---|---|
@@ -125,7 +125,7 @@ Bold = inconclusive (marked † in Table III).
 | Elevated throughout the update phase | in all 51 window runs, the update P50 of every tenth of the phase was ≥ 1.22 × the engine's typical value; max/min tenth ratio median 1.06, max 1.21 | V-E2X (last block, "within-run flatness") |
 | Disk writes/s 895 vs 1,403; write await 0.55 vs 0.39 ms | window: median 895 (548–1,273), await 0.55 (0.46–7.60); other: 1,403 (903–1,949), 0.39 (0.35–7.15); dominant device, update phase | V-E2X; RAW-E2 `disk.updates` |
 
-## 6. Section IV-H7 and Table S1 (sensitivity)
+## 6. Section IV-G7 and Table S1 (sensitivity)
 
 | Text claim | Source |
 |---|---|
@@ -138,7 +138,7 @@ Bold = inconclusive (marked † in Table III).
 
 Note: the "per-rep lowest Q2" output of V-E2 in the EXCL version compares only the configurations remaining in each repetition, so it is not used.
 
-## 7. Section IV-I1 (E3 runs and reporting)
+## 7. Section IV-H1 (E3 runs and reporting)
 
 | Text claim | Values | Source |
 |---|---|---|
@@ -156,7 +156,7 @@ Note: the "per-rep lowest Q2" output of V-E2 in the EXCL version compares only t
 | 16 KiB d3 b1000 no index: MongoDB n = 0; b100 with index: n = 2 | | T-E3S "Cells with n < 3" |
 | Sensitivity: median ratio 1.06, range 0.77–1.36, 20 runs | | T-E3S (last line) |
 
-## 8. Table V and Section IV-I2/I3
+## 8. Table V and Section IV-H2/I3
 
 | Text claim | Values | Source |
 |---|---|---|
@@ -173,7 +173,7 @@ Note: the "per-rep lowest Q2" output of V-E2 in the EXCL version compares only t
 
 ## 9. Items for the user's review
 
-1. **E3 10 s window.** Decided 2026-12-12: runs kept (DEC D-49); sensitivity reported in IV-I1; limitation to be added in Section VI.
+1. **E3 10 s window.** Decided 2026-12-12: runs kept (DEC D-49); sensitivity reported in IV-H1; limitation to be added in Section VI.
 2. **Section III-D cross-reference.** The generator facts (D-46) are referred to as Section III-D, which does not yet state them. The methodology update is pending.
-3. **E2 methodology.** The strategy codes (PG-0…MG-2), the query definitions and the protocol are defined in IV-H1 only briefly. They belong in Section III.
+3. **E2 methodology.** The strategy codes (PG-0…MG-2), the query definitions and the protocol are defined in IV-G1 only briefly. They belong in Section III.
 4. **Table S2** points to `docs/e2e3/e3_final_counts_sensitivity.md` instead of reproducing all 26 rows.
