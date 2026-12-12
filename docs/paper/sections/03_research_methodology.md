@@ -120,13 +120,7 @@ All 162 measured runs passed the acceptance checks: 81 PostgreSQL runs and 81 Mo
 
 ## I. Methodological Limitations
 
-The methodology has several limitations that define the scope of the findings. First, E1 used only primary-key-based point reads and updates; secondary indexes and insertion are evaluated separately in E2 and E3, whose limitations are discussed in Section VI. Second, each database system was evaluated using a single client worker and connection, so the experiment does not characterize concurrent workloads.
-
-The E1 datasets contained 20,000 documents and fit in memory at the host level. Measurements followed a warm-up phase, but actual cache residency was not fully verified for either system; at 16 KiB, however, the PostgreSQL table (approximately 199 MiB) exceeded the 128 MB `shared_buffers`. The database cache configurations were not equalized, and the operating-system page cache was not cleared between runs. In Workloads A and B, the warm-up updates persisted into the measured phase, so measurement began with the warm-up modifications already applied rather than with the original dataset state. The experiments were conducted within WSL2 and Docker, with client traffic passing through Docker networking on `127.0.0.1`, rather than on a bare-metal environment. In addition, the client-observed latency includes driver-specific decoding overhead, psycopg uses server-side prepared statements while PyMongo does not, and the database systems use different durability mechanisms.
-
-The operation counts were calibrated on a single configuration, and the reload-based protocol was not empirically compared with the alternative on the database versions used. The depth factor combines structural nesting with the path length to the updated attributes, so these two effects cannot be separated.
-
-Finally, only three repetitions were performed per cell. Although the high-variability cells were investigated, their underlying cause remains undetermined. Host-level disk latency and commit-flush timing were not instrumented, and the power and thermal state of the laptop was not recorded, so the observed latency episodes cannot be attributed to a specific mechanism. These limitations are considered when interpreting the experimental results.
+The limitations of the methodology of E1, and those added by E2 and E3, are stated once, in Section VI, grouped by the type of threat they pose to the conclusions.
 
 ## J. Indexing Experiment (E2) Design
 

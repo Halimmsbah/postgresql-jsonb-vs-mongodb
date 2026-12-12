@@ -1,6 +1,6 @@
 # VI. LIMITATIONS AND THREATS TO VALIDITY
 
-Section III-I lists the methodological limitations of E1, Sections III-J and III-K describe the designs of E2 and E3, and Section V qualifies individual interpretations where they apply. This section groups these limitations by the type of threat they pose and states what each implies for the conclusions drawn in Sections IV and V. Limitations already described in detail are referred to rather than repeated.
+This section states the methodological limitations of the three experiments, whose designs are described in Sections III-A to III-K, and Section V qualifies individual interpretations where they apply. The limitations are grouped by the type of threat they pose, together with what each implies for the conclusions drawn in Sections IV and V. Limitations already described in detail are referred to rather than repeated.
 
 ## A. Scope of the Evidence
 
