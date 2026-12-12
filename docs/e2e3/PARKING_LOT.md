@@ -11,3 +11,4 @@ Ideas and extras deferred so that E2/E3 finish within the two-day budget. Nothin
 - Paper title: the approved E1-only title ("…for Primary-Key Document Access…") will not fit once E2 is reported; revisit in the Step 5 revision pass.
 - **Pre-submission:** create the public GitHub repository and the Zenodo DOI; replace "[repository URL to be added]" in the Data and Code Availability section.
 - Updates that modify indexed fields (category/region) in E2, to measure index-key maintenance in both engines.
+- Test the client-side hypothesis for the depth-5 Q1 P99 (D-41/D-45): e.g. repeat a 200k d5 indexed cell with Python `gc` disabled or frozen during the timed loop, and compare the slow-query pattern.
