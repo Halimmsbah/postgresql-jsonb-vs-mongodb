@@ -79,6 +79,8 @@ def fig_a():
                 arrow(ax, (x + cw / 2, y + h + 0.027), (x + cw / 2, y + h))
     box(ax, 0.43, -0.005, 0.012, 0.018, fc="#FFF4C2")
     ax.text(0.447, 0.004, "contains the timed measurement", fontsize=5.2, va="center")
+    for artist in ax.patches + ax.texts:   # the legend swatch sits just below y = 0; keep it unclipped
+        artist.set_clip_on(False)
     save(fig, "fig_method_procedure")
 
 
