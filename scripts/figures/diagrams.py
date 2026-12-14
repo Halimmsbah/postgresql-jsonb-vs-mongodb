@@ -84,16 +84,21 @@ def fig_a():
     save(fig, "fig_method_procedure")
 
 
-def chips(ax, x, y, names, h=0.05, fs=5.6):
+def chips(ax, x, y, names, h=0.05, fs=5.6, pad=0.012, gap=0.012, right=1.0):
+    """Draw one row of field chips; each box is sized from the rendered text, so chips never touch."""
+    renderer = ax.figure.canvas.get_renderer()
+    to_axes = ax.transData.inverted()
     for n in names:
         fc = Q_COL if n in ("category", "region") else U_COL if n in ("status", "counter") else \
             "0.88" if n.startswith("l") and n[1:2].isdigit() else "white"
-        w = 0.0138 * len(n) + 0.016
+        txt = ax.text(x + pad, y, n, ha="left", va="center", fontsize=fs, family="DejaVu Sans Mono", zorder=3)
+        (x0, _), (x1, _) = to_axes.transform(txt.get_window_extent(renderer).get_points())
+        w = (x1 - x0) + 2 * pad
         ax.add_patch(FancyBboxPatch((x, y - h / 2), w, h, boxstyle="round,pad=0,rounding_size=0.008",
-                                    fc=fc, ec="0.55", lw=0.4))
-        ax.text(x + w / 2, y, n, ha="center", va="center", fontsize=fs, family="DejaVu Sans Mono")
-        x += w + 0.008
-    return x
+                                    fc=fc, ec="0.55", lw=0.4, zorder=2))
+        x += w + gap
+    assert x - gap <= right - 0.008, f"chip row overflows its box: {x - gap:.3f} > {right - 0.008:.3f}"
+    return x - gap
 
 
 COMMON = ["name", "seq", "active", "tags[3]", "text"]
@@ -110,18 +115,20 @@ def fig_b():
     box(ax, 0.0, 0.775, 1.0, 0.165, ec="0.4")
     chips(ax, 0.015, 0.895, COMMON)
     chips(ax, 0.015, 0.82, DEEP)
-    # depth 5
+    # depth 5: box k is inset by (k-1)*inset on the left and raised by (k-1)*rise at the bottom, so each
+    # box's left and bottom edges lie visibly inside its parent; the right edge steps in by (k-1)*rinset.
     ax.text(0.0, 0.725, "Depth 5 (5 objects, 34 keys, 40 values)", fontsize=6.6, fontweight="bold", va="center")
-    top, row, inset, bottom = 0.69, 0.092, 0.035, 0.13
+    top, row, inset, bottom, rise, rinset = 0.69, 0.092, 0.035, 0.10, 0.02, 0.012
     for k in range(1, 6):
         y0 = top - (k - 1) * row
         x0 = (k - 1) * inset
-        box(ax, x0, bottom + (5 - k) * 0.004, 1.0 - x0, y0 - bottom - (5 - k) * 0.004,
-            fc="white" if k % 2 else "0.965", ec="0.4")
+        yb = bottom + (k - 1) * rise
+        xr = 1.0 - (k - 1) * rinset
+        box(ax, x0, yb, xr - x0, y0 - yb, fc="white" if k % 2 else "0.965", ec="0.4")
         ax.text(x0 + 0.006, y0 - 0.02, f"L{k}", fontsize=5.4, style="italic", color="0.35", va="center")
         names = COMMON + ([f"l{k + 1}:{{...}}"] if k < 5 else [])
-        chips(ax, x0 + 0.05, y0 - 0.045, names, h=0.046, fs=5.3)
-    chips(ax, 4 * inset + 0.05, top - 4 * row - 0.1, DEEP, h=0.046, fs=5.3)
+        chips(ax, x0 + 0.05, y0 - 0.045, names, h=0.046, fs=5.3, right=xr)
+    chips(ax, 4 * inset + 0.05, top - 4 * row - 0.1, DEEP, h=0.046, fs=5.3, right=1.0 - 4 * rinset)
     # legend
     for i, (fc, t) in enumerate(((Q_COL, "query fields (E2 indexes)"), (U_COL, "updated fields (E1, E2 updates)"))):
         x = 0.0 + i * 0.47
