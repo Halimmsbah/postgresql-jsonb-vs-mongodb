@@ -89,3 +89,17 @@ no calibration or measured run has been approved.
 The generator uses deterministic document construction and records validation manifests, selectivity, sizes, and hashes.
 
 Generated datasets and local credentials must not be committed to the repository.
+
+## Data
+
+The raw per-run records of experiments E1, E2 and E3 (`results/e1`, `results/e2`, `results/e3`) are not stored in the repository. They are attached to the [v1.0-paper release](https://github.com/Halimmsbah/postgresql-jsonb-vs-mongodb/releases/tag/v1.0-paper) as `archive_e1e2e3_20261212T1415.tar.gz`, together with `SHA256SUMS.txt`.
+
+SHA-256: `3dfaf9898c41f20373de79d6554dbbf667f4bea4c51763359ae08fe03bcdf9ff`
+
+To verify, download both assets into the same folder and run:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+The expected output is `archive_e1e2e3_20261212T1415.tar.gz: OK`.
