@@ -1,6 +1,6 @@
 # APPENDIX
 
-TABLE A1: E1 measured and warm-up operation counts (approved before any measured run)
+TABLE A1: E1 measured and warm-up operation counts (fixed before any measured run)
 
 | Workload | Measured operations (N) | Warm-up operations (W) |
 |---|---:|---:|
