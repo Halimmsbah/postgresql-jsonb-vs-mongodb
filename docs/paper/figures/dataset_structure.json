@@ -1,0 +1,104 @@
+{
+ "structure": {
+  "1": {
+   "objects": 1,
+   "keys": 10,
+   "values": 12
+  },
+  "3": {
+   "objects": 3,
+   "keys": 22,
+   "values": 26
+  },
+  "5": {
+   "objects": 5,
+   "keys": 34,
+   "values": 40
+  }
+ },
+ "text_bytes": {
+  "1_1": {
+   "per_level_min": 832,
+   "per_level_max": 863,
+   "per_level_median": 847.0,
+   "levels": 1
+  },
+  "1_3": {
+   "per_level_min": 207,
+   "per_level_max": 227,
+   "per_level_median": 217.0,
+   "levels": 3
+  },
+  "1_5": {
+   "per_level_min": 83,
+   "per_level_max": 98,
+   "per_level_median": 91.0,
+   "levels": 5
+  },
+  "4_1": {
+   "per_level_min": 3904,
+   "per_level_max": 3935,
+   "per_level_median": 3919.0,
+   "levels": 1
+  },
+  "4_3": {
+   "per_level_min": 1231,
+   "per_level_max": 1251,
+   "per_level_median": 1241.0,
+   "levels": 3
+  },
+  "4_5": {
+   "per_level_min": 697,
+   "per_level_max": 713,
+   "per_level_median": 705.0,
+   "levels": 5
+  },
+  "16_1": {
+   "per_level_min": 16192,
+   "per_level_max": 16223,
+   "per_level_median": 16207.0,
+   "levels": 1
+  },
+  "16_3": {
+   "per_level_min": 5327,
+   "per_level_max": 5347,
+   "per_level_median": 5337.0,
+   "levels": 3
+  },
+  "16_5": {
+   "per_level_min": 3155,
+   "per_level_max": 3170,
+   "per_level_median": 3163.0,
+   "levels": 5
+  }
+ },
+ "size_bytes": {
+  "1_1": [
+   1024
+  ],
+  "1_3": [
+   1024
+  ],
+  "1_5": [
+   1024
+  ],
+  "4_1": [
+   4096
+  ],
+  "4_3": [
+   4096
+  ],
+  "4_5": [
+   4096
+  ],
+  "16_1": [
+   16384
+  ],
+  "16_3": [
+   16384
+  ],
+  "16_5": [
+   16384
+  ]
+ }
+}
